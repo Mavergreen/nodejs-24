@@ -23,8 +23,8 @@ p="$(lineof 'out="$(sh build/package.sh pkg)"')"; t="$(lineof 'run-repo-tests.sh
   || fail "the build job builds node, then the updater, then packages, then runs every host-agnostic test with --strict-host"
 om="$(job on-mavericks)"
 [ -n "$om" ] || fail "no on-mavericks job"
-for want in 'needs: \[build\]' 'uses: Mavergreen/mavericks-vm@v1' 'image-key: \$\{\{ secrets.MAVERICKS_VM_KEY \}\}' \
-    'FULL: \$\{\{ needs.build.outputs.version \}\}' 'envs: FULL' 'run: sh tests/vm/run.sh'; do
+for want in 'needs: \[version-check, build\]' 'uses: Mavergreen/mavericks-vm@v1' 'image-key: \$\{\{ secrets.MAVERICKS_VM_KEY \}\}' \
+    'FULL: \$\{\{ needs.version-check.outputs.version \}\}' 'envs: FULL' 'run: sh tests/vm/run.sh'; do
   printf '%s\n' "$om" | grep -Eq "^ *(- )?$want\$" || fail "the on-mavericks job lacks a line $want"
 done
 [ "$(printf '%s\n' "$om" | grep -c '^    if:')" -eq 1 ] \

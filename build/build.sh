@@ -1,7 +1,7 @@
 #!/bin/sh
 # platform: host-agnostic
 # build/build.sh <subcommand> -- the Node build, decomposed. This repo ships ONE Node major line,
-# derived from the root UPSTREAM_VERSION (see build/version.sh). Subcommands:
+# derived from the root UPSTREAM_VERSION (see build/paths.sh). Subcommands:
 #   configure-args   print the ./configure argv for this line (dry; no compiler)
 #   host-env         print the host-toolset environment a cross build gives ./configure and make (dry)
 #   fetch            download + checksum-verify + extract this line's Node source into $NODE_WORK
@@ -89,7 +89,7 @@ _build_tools_shim() {
   ln -sf "$TCP/bin/llvm-strip"  "$SHIM/strip"
   ln -sf "$TCP/bin/llvm-lipo"   "$SHIM/lipo"
   ln -sf "$TCP/bin/llvm-install-name-tool" "$SHIM/install_name_tool"
-  if [ "$MODE" = cross ] && [ "$HOST_OS" = Linux ]; then
+  if [ "$MODE" = modern ] && [ "$HOST_OS" = Linux ]; then
     lcxx="$(sh "$SELF/host-libcxx.sh" "$TCP")"
     # platform: clang targets core2 for x86_64 macOS but plain x86-64 for Linux, and V8's mksnapshot picks
     #           code for some builtins by the host compiler's macros (__SSE3__ for ArrayIncludes/IndexOf's SIMD
@@ -109,7 +109,7 @@ configure_args() {
   base="--prefix=$PREFIX --with-intl=full-icu --download=all --fully-static --enable-static --without-node-snapshot"
   # Cross: Node otherwise infers the target from the host it is running on.
   # --cross-compiling additionally stops it from running target binaries it builds.
-  if [ "$MODE" = cross ]; then
+  if [ "$MODE" = modern ]; then
     echo "$base --dest-cpu=x64 --dest-os=mac --cross-compiling"
   else
     echo "$base"
@@ -121,7 +121,7 @@ configure_args() {
 # translated. gyp takes its compiler from CC_host/CXX_host at configure time and otherwise falls back to
 # CC, clang22's x86_64 10.9 target.
 host_env() {
-  [ "$MODE" = cross ] || return 0
+  [ "$MODE" = modern ] || return 0
   case "$HOST_OS" in
     Linux)
       # spec: patches/0012-linux-host-toolset.patch -- host_os=linux gives the host toolset libuv's and
@@ -222,7 +222,7 @@ _first_line() { "$@" --version 2>/dev/null | sed -n 1p; }
 record_build_tools() {
   {
     echo "build-make=$(_first_line make)"
-    if [ "$MODE" = cross ]; then
+    if [ "$MODE" = modern ]; then
       echo "build-host-cc=$(_first_line "$(host_env | sed -n 's/^CC_host=//p')")"
       echo "build-host-cxx=$(_first_line "$(host_env | sed -n 's/^CXX_host=//p')")"
       [ "$HOST_OS" != Linux ] || echo "build-host-libcxx=llvm-project $(awk '{ print $1 }' "$MAVERICKS_ROOT/components/clang22/llvm-project")"
@@ -233,7 +233,7 @@ record_build_tools() {
 make_() {
   _toolchain
   _build_tools_shim
-  if [ "$MODE" = cross ] && [ "$HOST_OS" = Darwin ]; then
+  if [ "$MODE" = modern ] && [ "$HOST_OS" = Darwin ]; then
     # platform: Apple's clang, called by its real path rather than the /usr/bin xcrun shim, uses no SDK
     #           unless told, and finds no system headers.
     # platform: gyp gives the host toolset the target's -mmacosx-version-min=10.9 too, and the modern

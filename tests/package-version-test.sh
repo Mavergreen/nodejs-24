@@ -4,7 +4,9 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/.." && pwd)"
 x="$(mktemp -d "${TMPDIR:-/tmp}/package-version-test.XXXXXX")"; trap 'rm -rf "$x"' EXIT
 mkdir -p "$x/repo"
-cp -R "$root/build" "$root/components" "$root/UPSTREAM_VERSION" "$x/repo/"
+cp -R "$root/build" "$root/components" "$root/UPSTREAM_VERSION" "$root/INGREDIENTS.md" "$x/repo/"
+git -C "$x/repo" init -q && git -C "$x/repo" add -A \
+  && git -C "$x/repo" -c user.name=t -c user.email=t@t commit -qm t
 V="$(tr -d '[:space:]' < "$root/UPSTREAM_VERSION")"
 echo "0.0.1-mavericks.1" > "$x/repo/VERSION"
 if out="$(NODE_WORK="$x/work" sh "$x/repo/build/package.sh" pkg 2>&1)"; then

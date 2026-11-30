@@ -21,7 +21,7 @@ pkg="$1"
 CL="$(sh "$root/build/fetch-clang22.sh")"
 LIPO="$CL/bin/llvm-lipo"; OTOOL="$CL/bin/llvm-otool"; NM="$CL/bin/llvm-nm"; STRINGS="$CL/bin/llvm-strings"
 export LIPO OTOOL NM STRINGS
-L="$(sh "$root/build/version.sh" line)"
+L="$(sh "$root/build/paths.sh" | sed -n 's/^NODE_LINE=//p')"
 T="usr/local/mavergreen/node$L"
 x="$(mktemp -d "${TMPDIR:-/tmp}/package-pkg-test.XXXXXX")"; trap 'rm -rf "$x"' EXIT
 SD="$(sh "$SHIPYARD/fetch_stevedore.sh")"

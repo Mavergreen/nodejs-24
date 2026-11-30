@@ -7,7 +7,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/.." && pwd)"
 MAVERICKS_ROOT="$root"; export MAVERICKS_ROOT
 fail() { echo "FAIL: $*"; exit 1; }
-L="$(sh "$root/build/version.sh" line)"
+L="$(sh "$root/build/paths.sh" | sed -n 's/^NODE_LINE=//p')"
 NODE_WORK="$(sh "$root/build/paths.sh" | sed -n 's/^NODE_WORK=//p')"
 app="$NODE_WORK/updater/node$L-updater.app"
 [ -d "$app" ] || { echo "no updater built at $app -- run build/updater.sh; skipping"; exit 77; }
