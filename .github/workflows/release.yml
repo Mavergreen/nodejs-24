@@ -30,12 +30,50 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  version-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 10
+    permissions: { contents: read }
     outputs:
       version: ${{ steps.ver.outputs.full }}
       publish: ${{ steps.ver.outputs.release }}
+      mode: ${{ steps.ver.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - id: ver
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          LOCAL_RELEASE: ${{ inputs.local_release }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
+          full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product node24 --mode "$mode")"
+          minted=no; git rev-parse -q --verify "refs/tags/$full" >/dev/null && minted=yes
+          rel=no
+          # spec: shipyard SKILL.md "Release workflow" -- only a push to main or an explicit dispatch publishes
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            push:refs/heads/main|workflow_dispatch:*)
+              if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
+          esac
+          # spec: shipyard SKILL.md "Publishing a release" -- publish-release.yml refuses a first release
+          #       whose README still carries the not-yet-read marker; check it here, before hours of
+          #       building and signing, rather than only at publish time.
+          if [ "$rel" = yes ]; then
+            prior="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq 'length')"
+            [ "$prior" != 0 ] || sh "$SHIPYARD_SCRIPTS/check-readme-reviewed.sh" README.md
+          fi
+          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product node24 --version "$full" --sha "$GITHUB_SHA" \
+            --mode "$mode" --publishing "$rel"
+          { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
+          echo "version=$full publish=$rel mode=$mode"
+
+  build:
+    needs: version-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
@@ -62,38 +100,17 @@ jobs:
       - name: Record the pre-build tree
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
 
-      # spec: shipyard SKILL.md "Release workflow" -- the ver step; off main nothing publishes.
-      - name: Resolve version (never publish off main)
-        id: ver
-        env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          LOCAL_RELEASE: ${{ inputs.local_release }}
-          GH_TOKEN: ${{ github.token }}
+      - name: Pin the version version-check resolved
+        id: identity
         run: |
           set -eu
-          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
-          out="$(sh build/version.sh "$mode")"
-          full="$(printf '%s\n' "$out" | sed -n 's/^FULL=//p')"
-          rel="$(printf '%s\n' "$out" | sed -n 's/^RELEASE=//p')"
-          [ -n "$full" ] || { echo "::error::version.sh gave no FULL= line: $out"; exit 1; }
-          [ "$GITHUB_REF_NAME" = main ] || rel=no
-          # spec: shipyard SKILL.md "Publishing a release" -- publish-release.yml refuses a first release
-          #       whose README still carries the not-yet-read marker; check it here, before hours of
-          #       building and signing, rather than only at publish time.
-          if [ "$rel" = yes ]; then
-            prior="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq 'length')"
-            [ "$prior" != 0 ] || sh "$SHIPYARD_SCRIPTS/check-readme-reviewed.sh" README.md
-          fi
-          printf '%s\n' "$full" > VERSION
+          printf '%s\n' "${{ needs.version-check.outputs.version }}" > VERSION
           id="$(sh build/package.sh identity)"
           {
-            echo "full=$full"
-            echo "release=$rel"
             echo "line=$(printf '%s\n' "$id" | sed -n 's/^line=//p')"
             echo "product=$(printf '%s\n' "$id" | sed -n 's/^product=//p')"
             echo "title=$(printf '%s\n' "$id" | sed -n 's/^title=//p')"
           } >> "$GITHUB_OUTPUT"
-          echo "version=$full publish=$rel"
 
       - name: Ingredient pins are well declared
         run: sh "$SHIPYARD_SCRIPTS/check-ingredient-pins.sh"
@@ -106,7 +123,7 @@ jobs:
 
       - name: Package
         env:
-          FULL: ${{ steps.ver.outputs.full }}
+          FULL: ${{ needs.version-check.outputs.version }}
         run: |
           set -eu
           out="$(sh build/package.sh pkg)"
@@ -125,8 +142,8 @@ jobs:
 
       - name: Release notes
         env:
-          FULL: ${{ steps.ver.outputs.full }}
-          LINE: ${{ steps.ver.outputs.line }}
+          FULL: ${{ needs.version-check.outputs.version }}
+          LINE: ${{ steps.identity.outputs.line }}
         run: |
           set -eu
           sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$FULL" --version "$FULL" \
@@ -147,13 +164,13 @@ jobs:
           { echo "LIPO=$CL/bin/llvm-lipo"; echo "OTOOL=$CL/bin/llvm-otool"; echo "NM=$CL/bin/llvm-nm"; echo "STRINGS=$CL/bin/llvm-strings"; } >> "$GITHUB_ENV"
 
       - name: Sign the pkg and write its feed
-        if: steps.ver.outputs.release == 'yes'
+        if: needs.version-check.outputs.publish == 'yes'
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           GH_TOKEN: ${{ github.token }}
-          FULL: ${{ steps.ver.outputs.full }}
-          PRODUCT: ${{ steps.ver.outputs.product }}
-          TITLE: ${{ steps.ver.outputs.title }}
+          FULL: ${{ needs.version-check.outputs.version }}
+          PRODUCT: ${{ steps.identity.outputs.product }}
+          TITLE: ${{ steps.identity.outputs.title }}
         run: |
           set -eu
           printenv SPARKLE_PRIVATE_KEY | grep -q . || { echo "::error::SPARKLE_PRIVATE_KEY is not visible to this repo"; exit 1; }
@@ -163,25 +180,25 @@ jobs:
             --notes-file dist/RELEASE_NOTES.md --pkg "dist/nodejs-$FULL.pkg" --min-os 10.9.5
 
       - name: Unsigned stand-in feed (never published)
-        if: steps.ver.outputs.release != 'yes'
-        run: sh "$SHIPYARD_SCRIPTS/stand-in-feeds.sh" dist "${{ steps.ver.outputs.full }}"
+        if: needs.version-check.outputs.publish != 'yes'
+        run: sh "$SHIPYARD_SCRIPTS/stand-in-feeds.sh" dist "${{ needs.version-check.outputs.version }}"
 
       # spec: shipyard SKILL.md "Artifact conformance" -- capture and check, never pipe a producer
       #       whose failure would only shorten the stream.
       - name: Artifact conformance
         run: |
           set -eu
-          facts="$(sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" dist "${{ steps.ver.outputs.full }}")"
+          facts="$(sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" dist "${{ needs.version-check.outputs.version }}")"
           [ -n "$facts" ] || { echo "::error::artifact-facts.sh printed nothing"; exit 1; }
           printf '%s\n' "$facts" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
 
       - name: The feed is an upgrade on this line
-        if: steps.ver.outputs.release == 'yes'
+        if: needs.version-check.outputs.publish == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sh "$SHIPYARD_SCRIPTS/assert_appcast_upgradeable.sh" \
-            --appcast "dist/${{ steps.ver.outputs.product }}.xml" --version "${{ steps.ver.outputs.full }}"
+            --appcast "dist/${{ steps.identity.outputs.product }}.xml" --version "${{ needs.version-check.outputs.version }}"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -201,7 +218,7 @@ jobs:
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
 
   on-mavericks:
-    needs: [build]
+    needs: [version-check, build]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -225,7 +242,7 @@ jobs:
           sh build/fetch-test-python.sh "$PWD/test-tools"
       - uses: Mavergreen/mavericks-vm@v1
         env:
-          FULL: ${{ needs.build.outputs.version }}
+          FULL: ${{ needs.version-check.outputs.version }}
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
           envs: FULL
@@ -241,31 +258,35 @@ jobs:
 
   # spec: shipyard scan-for-key.yml header -- a run that failed after signing left public logs too.
   scan:
-    needs: [build]
-    if: always() && needs.build.outputs.publish == 'yes'
+    needs: [version-check, build]
+    if: always() && needs.version-check.outputs.publish == 'yes'
     permissions: { actions: read, contents: read }
     uses: Mavergreen/shipyard/.github/workflows/scan-for-key.yml@v1
     with: { artifact: mavergreen-nodejs }
     secrets: { SPARKLE_PRIVATE_KEY: "${{ secrets.SPARKLE_PRIVATE_KEY }}" }
 
   publish:
-    needs: [build, scan, on-mavericks]
-    if: needs.build.outputs.publish == 'yes'
+    needs: [version-check, build, scan, on-mavericks]
+    if: needs.version-check.outputs.publish == 'yes'
     permissions: { contents: write }
     uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
-    with: { version: "${{ needs.build.outputs.version }}", artifact: mavergreen-nodejs }
+    with:
+      version: "${{ needs.version-check.outputs.version }}"
+      product: node24
+      release-mode: "${{ needs.version-check.outputs.mode }}"
+      artifact: mavergreen-nodejs
 
   retry:
-    needs: [build, publish]
+    needs: [version-check, publish]
     if: always() && needs.publish.result == 'failure'
     permissions: { contents: read, actions: write }
     uses: Mavergreen/shipyard/.github/workflows/retry-release.yml@v1
-    with: { version: "${{ needs.build.outputs.version }}" }
+    with: { version: "${{ needs.version-check.outputs.version }}" }
 
   required:
     name: required (release)
     if: always()
-    needs: [build, on-mavericks, scan, publish, retry]
+    needs: [version-check, build, on-mavericks, scan, publish, retry]
     runs-on: ubuntu-latest
     steps:
       - uses: Mavergreen/shipyard/.github/actions/required-gate@v1

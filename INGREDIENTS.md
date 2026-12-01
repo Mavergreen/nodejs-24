@@ -2,7 +2,7 @@
 
 Everything baked into a `Node.js for Mavericks` release, where it is pinned, and how it auto-updates.
 A Node *major* is a product; this repo ships exactly ONE major, derived from the root
-`UPSTREAM_VERSION` (see `build/version.sh`). A new Node major is a new repo, not a new file here.
+`UPSTREAM_VERSION` (see `build/paths.sh`). A new Node major is a new repo, not a new file here.
 
 | Ingredient | Pinned in | Renovate | A bump does |
 |---|---|---|---|
@@ -98,6 +98,10 @@ global package's own command still starts with npm's usual `#!/usr/bin/env node`
 `node` on PATH: the selected line in a login shell, where `/etc/paths.d` puts the link farm on PATH.
 Contexts without a login shell (launchd jobs, some IDEs) should use absolute paths, as for every family
 product.
+
+## Versioning
+
+- port
 
 ## Declared state
 

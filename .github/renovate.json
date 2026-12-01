@@ -6,7 +6,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Track Node for the 24 line. This repo ships ONE Node major -- the line derived from the root UPSTREAM_VERSION (see build/version.sh) -- and the cap below keeps it on 24.x: Node 26 arrives as a new repo, not by moving this manager or raising the cap.",
+      "description": "Track Node for the 24 line. This repo ships ONE Node major -- the line derived from the root UPSTREAM_VERSION (see build/paths.sh) -- and the cap below keeps it on 24.x: Node 26 arrives as a new repo, not by moving this manager or raising the cap.",
       "managerFilePatterns": [
         "/^UPSTREAM_VERSION$/"
       ],

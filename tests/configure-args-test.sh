@@ -1,7 +1,7 @@
 #!/bin/sh
 # platform: host-agnostic
 # build.sh must assemble the same ./configure invocation the monolith used, with the per-line prefix --
-# plus, in cross MODE, the flags that tell Node it is not building for the host it runs on.
+# plus, in modern MODE, the flags that tell Node it is not building for the host it runs on.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/.." && pwd)"
 L="$(tr -d '[:space:]' < "$root/UPSTREAM_VERSION" | sed 's/\..*//')"
@@ -12,10 +12,10 @@ check() { # name expected actual
   if [ "$2" != "$3" ]; then echo "FAIL $1:"; echo "  expected: $2"; echo "  actual:   $3"; fail=1; fi
 }
 
-out_native="$(MODE=native sh "$root/build/build.sh" configure-args)"
+out_native="$(MODE=mavericks sh "$root/build/build.sh" configure-args)"
 check native "$base" "$out_native"
 
-out_cross="$(MODE=cross sh "$root/build/build.sh" configure-args)"
+out_cross="$(MODE=modern sh "$root/build/build.sh" configure-args)"
 check cross "$base --dest-cpu=x64 --dest-os=mac --cross-compiling" "$out_cross"
 
 [ "$fail" -eq 0 ] && echo "PASS: configure-args"

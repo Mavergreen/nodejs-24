@@ -1,7 +1,7 @@
 # Non-code notes (specs/plans/briefs): tracked out-of-band, replaced by code+tests, disposable.
 docs/
 
-# Full package version (<upstream>-mavericks.N): a build product, workflow/build/version.sh-written.
+# Full package version (<upstream>-mavericks.N): a build product, written by release.yml or build/full-version.sh.
 /VERSION
 /dist/
 

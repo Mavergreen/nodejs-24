@@ -15,14 +15,14 @@ done
 grep -q '^- rosetta:' "$root/INGREDIENTS.md" && say "INGREDIENTS.md still declares a Rosetta use"
 
 NODE_WORK=/nw; export NODE_WORK
-env_linux="$(MODE=cross NODE_HOST_OS=Linux sh "$root/build/build.sh" host-env)"
+env_linux="$(MODE=modern NODE_HOST_OS=Linux sh "$root/build/build.sh" host-env)"
 [ "$(printf '%s\n' "$env_linux" | sed -n 's/^CC_host=//p')" = /nw/build-tools/host-cc ] \
   || say "a cross build on Linux must compile its host toolset with build-tools/host-cc, got: $env_linux"
 [ "$(printf '%s\n' "$env_linux" | sed -n 's/^CXX_host=//p')" = /nw/build-tools/host-c++ ] \
   || say "a cross build on Linux must compile its host toolset with build-tools/host-c++, got: $env_linux"
 printf '%s\n' "$env_linux" | grep -qx 'GYP_DEFINES=host_os=linux' \
   || say "a cross build on Linux must tell gyp its host is Linux, got: $env_linux"
-env_native="$(MODE=native sh "$root/build/build.sh" host-env)"
+env_native="$(MODE=mavericks sh "$root/build/build.sh" host-env)"
 [ -z "$env_native" ] || say "a native build must not set a separate host toolchain, got: $env_native"
 unset NODE_WORK
 
