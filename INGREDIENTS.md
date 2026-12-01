@@ -117,6 +117,7 @@ reconcile.
 
 ## Conformance deviations
 
+- pin:components/clang22/linux-sha256: verified Linux archive checksum metadata for the clang22 ingredient, written by pins-bot alongside components/clang22/version; the version pin remains the repackage trigger.
 - apple-clang:build/build.sh: a cross build on an Apple Silicon Mac compiles gyp's host toolset (torque, mksnapshot and the other build-time generators, never anything that ships) with Apple's clang and the Mac's own SDK, found through xcrun. clang22 cannot yet: it ships a C++ runtime for x86_64 10.9 only, and V8's host tools need a C++20 runtime for arm64. The release build runs on Linux and uses no Apple tool. Exit: clang22 (or the family's own distribution) shipping an arm64 host C++ runtime.
 - on-target:upstream-specialized: upstream internet, documentation-tool, tick-processor and V8-maintenance suites are outside the runtime gate, as are documentation-generated addon examples. Revisit when adding coverage for those facilities; failures in the selected runtime suites are never suppressed.
 - on-target:updater-ui: package installation and updater registration are covered, but interactive Sparkle UI is not exercised in the headless VM. Revisit with an automated GUI acceptance harness.
