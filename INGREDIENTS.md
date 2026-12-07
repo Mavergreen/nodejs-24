@@ -115,6 +115,10 @@ reconcile.
 - upstream: UPSTREAM_VERSION
 - clang: components/clang22/version
 
+## Trust
+
+- trust: deviates: Node's bundled roots, system CA off by default (QUEUE NEW)
+
 ## Conformance deviations
 
 - pin:components/clang22/linux-sha256: verified Linux archive checksum metadata for the clang22 ingredient, written by pins-bot alongside components/clang22/version; the version pin remains the repackage trigger.
