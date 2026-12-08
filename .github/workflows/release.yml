@@ -1,9 +1,9 @@
 name: release
 
-# spec: shipyard SKILL.md "Release workflow" -- auto-cut on main: a push to main whose upstream has no
-#       release yet cuts <upstream>-mavericks.1; a local_release dispatch (Renovate's toolchain bump via
-#       repackage-on-ingredient-bump.yml, or reconcile.yml's nightly backstop) cuts -mavericks.(N+1);
-#       everything else builds, tests and checks conformance without publishing.
+# spec: shipyard SKILL.md "A release is a declared state, not an event" -- a push to main publishes when
+#       release-decision.sh finds a new upstream (-mavericks.1) or a declared state or own code no release
+#       carries (-mavericks.(N+1)); a person's local_release dispatch repackages; reconcile.yml's nightly
+#       backstop is decided like a push. Everything else builds, tests and checks conformance only.
 # spec: shipyard SKILL.md "New-project checklist" item 11 -- no tags: trigger; dispatch covers every
 #       case a pushed tag served.
 
@@ -49,15 +49,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
-          full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product node24 --mode "$mode")"
-          minted=no; git rev-parse -q --verify "refs/tags/$full" >/dev/null && minted=yes
-          rel=no
-          # spec: shipyard SKILL.md "Release workflow" -- only a push to main or an explicit dispatch publishes
-          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            push:refs/heads/main|workflow_dispatch:*)
-              if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
-          esac
+          # spec: SKILL.md "A release is a declared state, not an event" -- one decision for push, dispatch
+          #       and reconcile alike (shipyard QUEUE 230, release-decision.sh)
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product node24 --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          echo "::notice title=release decision::$(tr '\n' ' ' < "$RUNNER_TEMP/decision")"   # an annotation shows before the run ends
+          cat "$RUNNER_TEMP/decision"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          full="$(get version)"; rel="$(get publish)"; mode="$(get mode)"
           # spec: shipyard SKILL.md "Publishing a release" -- publish-release.yml refuses a first release
           #       whose README still carries the not-yet-read marker; check it here, before hours of
           #       building and signing, rather than only at publish time.
