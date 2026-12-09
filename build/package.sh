@@ -57,6 +57,10 @@ pkg() {
   # spec: build/npm-wrapper.sh -- npm updates with the pkg, and the wrapper refuses npm -g install npm,
   #       so npm must not advise it.
   printf 'update-notifier=false\n' >> "$stage$PREFIX/lib/node_modules/npm/npmrc"
+  # spec: build/hooks.sh -- npm globals survive an upgrade: the tree lists what it shipped, and only that stays
+  ( cd "$stage$PREFIX" && find lib/node_modules bin -mindepth 1 -maxdepth 1 | LC_ALL=C sort ) > "$NODE_WORK/shipped.txt" \
+    || { echo "package.sh: could not list what the tree ships" >&2; exit 1; }
+  mv "$NODE_WORK/shipped.txt" "$stage$PREFIX/libexec/mavergreen/shipped.txt"
   prehook="$NODE_WORK/preinstall-hook.sh"; hook="$NODE_WORK/postinstall-hook.sh"
   sh "$SELF/hooks.sh" preinstall "$PREFIX" "$PRODUCT" > "$prehook"
   sh "$SELF/hooks.sh" postinstall "$PREFIX" "$PRODUCT" > "$hook"

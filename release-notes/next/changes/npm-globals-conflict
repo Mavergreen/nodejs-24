@@ -1,0 +1,1 @@
+An upgrade now stops, naming the conflict, instead of losing a global npm package left behind by an upgrade that did not finish.

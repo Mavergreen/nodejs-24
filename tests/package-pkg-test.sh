@@ -52,6 +52,12 @@ for c in npm npx corepack; do
 done
 grep -qx 'update-notifier=false' "$x/root/$T/lib/node_modules/npm/npmrc" 2>/dev/null \
   || fail "npm's builtin npmrc does not disable the update notifier -- it would tell users to npm -g install npm, which the wrapper refuses"
+# spec: build/hooks.sh -- the list of what the tree shipped is exactly its lib/node_modules and bin/ entries
+sl="$x/root/$T/libexec/mavergreen/shipped.txt"
+[ -f "$sl" ] || fail "payload lacks /$T/libexec/mavergreen/shipped.txt -- preinstall would fall back to its old exception list"
+( cd "$x/root/$T" && find lib/node_modules bin -mindepth 1 -maxdepth 1 | LC_ALL=C sort ) | cmp -s - "$sl" \
+  || fail "shipped.txt does not list exactly the tree's lib/node_modules and bin/ entries"
+grep -qx lib/node_modules/npm "$sl" && grep -qx bin/node "$sl" || fail "shipped.txt does not name npm and node"
 pre="$comp/Scripts/preinstall"; post="$comp/Scripts/postinstall"
 [ -f "$pre" ] || fail "the node$L component has no preinstall"
 grep -q "var/node$L/npm-globals" "$pre" \
