@@ -83,9 +83,18 @@ listed_tree old
 mkdir -p "$T/lib/node_modules/left-pad"; echo mine > "$T/lib/node_modules/left-pad/cli.js"
 ROOT="$R" sh "$x/pre.sh" || fail "preinstall failed before a release that ships the same name"
 listed_tree new; mkdir -p "$T/lib/node_modules/left-pad"; echo shipped > "$T/lib/node_modules/left-pad/cli.js"
-ROOT="$R" sh "$x/post.sh" || fail "postinstall failed when the new tree ships a stashed name"
+rc=0; err="$(ROOT="$R" sh "$x/post.sh" 2>&1)" || rc=$?
+[ "$rc" -eq 0 ] || fail "postinstall failed when the new tree ships a stashed name: $err"
+case "$err" in *"lib/node_modules/left-pad: this release ships one; yours is in "*npm-superseded*) ;; *) fail "postinstall did not say where the shadowed entry went: $err" ;; esac
 [ "$(cat "$T/lib/node_modules/left-pad/cli.js")" = shipped ] || fail "a stashed entry replaced one the new tree ships"
-[ "$(cat "$S/lib/node_modules/left-pad/cli.js")" = mine ] || fail "a stashed entry the new tree shadows was not kept in the stash"
+set -- "$R/usr/local/mavergreen/var/node99/npm-superseded"/*/lib/node_modules/left-pad/cli.js
+[ -f "$1" ] && [ "$(cat "$1")" = mine ] || fail "a stashed entry the new tree shadows was not kept under npm-superseded"
+[ ! -e "$S" ] || fail "the stash is not empty after a restore that shadowed an entry"
+# spec: build/hooks.sh -- so the next upgrade is not refused on the shadowed name
+ROOT="$R" sh "$x/pre.sh" || fail "the upgrade after a shadowed restore was refused"
+listed_tree newer; mkdir -p "$T/lib/node_modules/left-pad"; echo shipped > "$T/lib/node_modules/left-pad/cli.js"
+ROOT="$R" sh "$x/post.sh" 2>/dev/null || fail "postinstall failed on the upgrade after a shadowed restore"
+[ ! -e "$S" ] || fail "the stash is not empty after the upgrade that followed a shadowed restore"
 rm -rf "$R/usr/local/mavergreen/var"
 
 # spec: build/hooks.sh -- an entry already in the stash stops the upgrade before anything moves

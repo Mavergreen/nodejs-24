@@ -10,13 +10,15 @@
 #          did not finish), or afterwards if a move fails. A tree without the list predates it: it stashes
 #          what that tree did not ship, every lib/node_modules entry but npm and corepack and every bin/
 #          link into lib/node_modules but npm, npx and corepack. postinstall puts each back where the new
-#          tree has nothing by that name, relinks the product, and (boot volume only) generates the
+#          tree has nothing by that name, and moves one the new tree shadows to
+#          var/<product>/npm-superseded/<UTC time>/, saying so, so the stash ends empty; it relinks the product, and (boot volume only) generates the
 #          startup snapshot. Hooks see Installer's target volume as $ROOT.
 set -eu
 kind="${1:?usage: hooks.sh <preinstall|postinstall> <prefix> <product>}"; prefix="${2:?prefix}"; product="${3:?product}"
 cat <<HEAD
 _tree="\$ROOT$prefix"
-_stash="\$ROOT/usr/local/mavergreen/var/$product/npm-globals"
+_var="\$ROOT/usr/local/mavergreen/var/$product"
+_stash="\$_var/npm-globals"
 _list="\$_tree/libexec/mavergreen/shipped.txt"
 HEAD
 case "$kind" in
@@ -62,10 +64,18 @@ PRE
   ;;
   postinstall) cat <<'POST'
 if [ -d "$_stash" ]; then
+  _sup="$_var/npm-superseded/$(date -u +%Y%m%dT%H%M%SZ)"
+  _n=1; _sb="$_sup"
+  while [ -e "$_sup" ] || [ -L "$_sup" ]; do _n=$((_n+1)); _sup="$_sb.$_n"; done
   for _d in lib/node_modules bin; do
     for _e in "$_stash/$_d"/* "$_stash/$_d"/.[!.]*; do
       [ -e "$_e" ] || [ -L "$_e" ] || continue
-      [ -e "$_tree/$_d/${_e##*/}" ] || [ -L "$_tree/$_d/${_e##*/}" ] || mv "$_e" "$_tree/$_d/"
+      if [ -e "$_tree/$_d/${_e##*/}" ] || [ -L "$_tree/$_d/${_e##*/}" ]; then
+        mkdir -p "$_sup/$_d" && mv "$_e" "$_sup/$_d/" \
+          && echo "$_d/${_e##*/}: this release ships one; yours is in $_sup/$_d" >&2
+      else
+        mv "$_e" "$_tree/$_d/"
+      fi
     done
     rmdir "$_stash/$_d" 2>/dev/null || true
   done
