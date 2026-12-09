@@ -18,7 +18,7 @@ kind="${1:?usage: hooks.sh <preinstall|postinstall> <prefix> <product>}"; prefix
 cat <<HEAD
 _tree="\$ROOT$prefix"
 _var="\$ROOT/usr/local/mavergreen/var/$product"
-_stash="\$_var/npm-globals"
+_stash="\$ROOT/usr/local/mavergreen/var/$product/npm-globals"
 _list="\$_tree/libexec/mavergreen/shipped.txt"
 HEAD
 case "$kind" in
