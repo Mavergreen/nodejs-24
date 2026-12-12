@@ -24,8 +24,10 @@ app="/Library/Application Support/Mavergreen/node$line-updater.app"
 [ -f "/Library/LaunchAgents/dev.mavergreen.nodejs.node$line-updatecheck.plist" ]
 NODE_DEBUG_NATIVE=SNAPSHOT_SERDES "$prefix/bin/node" -e 'console.log("installed node runs")' 2>snapshot.log
 grep 'SnapshotData::FromBlob() read [0-9]* bytes' snapshot.log
-python_pkg="$(cat components/test-python/version)"
-sudo installer -pkg "$root/test-tools/python-$python_pkg.pkg" -target /
+# spec: build/fetch-test-python.sh -- install-order lists the test Python's requires first
+while read -r pkg; do
+  sudo installer -pkg "$root/test-tools/$pkg" -target /
+done < "$root/test-tools/install-order"
 PYTHON=/usr/local/mavergreen/python315/bin/python3.15
 "$PYTHON" --version
 PATH="$(dirname "$PYTHON"):$PATH"; export PATH
