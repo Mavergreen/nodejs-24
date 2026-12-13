@@ -13,7 +13,7 @@ A Node *major* is a product; this repo ships exactly ONE major, derived from the
 | llvm-project source (the Linux host's libc++) | `components/clang22/llvm-project` (`VERSION SHA256`, the release's own published digest) | ❌ **untrackable** by a bot: it must name the LLVM release clang22 is built from, which `build/host-libcxx.sh` and `tests/host-libcxx-pin-test.sh` enforce, so it moves by hand with a clang22 LLVM bump | a cross build on Linux builds libc++/libc++abi from it with clang22 for the host toolset (never shipped). Exit: clang22 shipping a Linux libc++ |
 | Linux host make and CMake | the runner image (`ubuntu-latest`) | ❌ **untrackable**: runner-provided and unpinned; each release records them in `build-info-cross.txt` (`build-make`, `updater-cmake`, `updater-build-tool`) | a runner image bump changes them with no commit; make drives the build, CMake configures the updater and the host libc++. Exit: a pinned toolchain for Linux hosts, which shipyard's queue tracks |
 | Acceptance-test Python | `components/test-python/version` | ✅ `github-releases` on `Mavergreen/python-315` | CI only; runs upstream tests in the Mavericks VM, does not trigger repackaging |
-| What node's openssl35 and the acceptance-test Python require (ca-certs) | unpinned: shipyard's `install-products.sh --dry-run` resolves each to its latest release (a test tier may float; `--pin` would hold one) | ❌ untrackable | CI only; `tests/vm/fetch-test-python.sh` fetches them and the Mavericks VM installs them, with the pinned openssl35, before node and Python, so a release of one changes no shipped byte |
+| ca-certs (required by the pkg, unpinned: any release; and by openssl35 and the acceptance-test Python) | unpinned: shipyard's `install-products.sh --dry-run` resolves it to its latest release in CI (a test tier may float; `--pin` would hold it) | ❌ untrackable | at runtime the user's installed ca-certs; in CI `tests/vm/fetch-test-python.sh` fetches it and the Mavericks VM installs it, with the pinned openssl35, before node and Python; a release of it changes no shipped byte |
 | shipyard | `.github/workflows/*.yml` `uses: …@v1` | ✅ built-in github-actions manager | pulls new shared scripts/gate; does not change the node binary |
 | GitHub Actions | `.github/workflows/*.yml` `uses:` | ✅ built-in github-actions manager | CI-only; does not change the node binary |
 | Sparkle framework (updater) | shipyard's `MavericksSparkle` (fetched at configure time) | ✅ moves when shipyard's `v1` moves (CI installs `@v1`; a local build uses the installed shipyard pkg) | picked up by the next `build/updater.sh`; does not change the node binary |
@@ -125,7 +125,8 @@ OpenSSL, from `/usr/local/mavergreen/openssl35`, the path the openssl35 pkg inst
 installs that pkg there first (`build/openssl35.sh`), on Linux too, so the headers, the `-L`, the rpath and
 `process.config` all name the path a user has. Their IDs are `@rpath/…`, and every target executable
 carries the rpath `/usr/local/mavergreen/openssl35/lib`. The pkg requires openssl35 at the pinned version
-or later, so a fix to OpenSSL reaches node through an openssl35 update. `--openssl-use-def-ca-store` makes
+or later, so a fix to OpenSSL reaches node through an openssl35 update, and ca-certs, whose compiled
+anchors and denials openssl35 reads (shipyard QUEUE 286's trust compiler). `--openssl-use-def-ca-store` makes
 TLS trust OpenSSL's default store, which openssl35's libcrypto unions with the keychain and backs with
 ca-certs' bundle, in place of Node's compiled-in roots. `--fully-static` is a no-op on macOS (Node's
 configure returns before adding `-static`), so dropping static OpenSSL changes no other link.
