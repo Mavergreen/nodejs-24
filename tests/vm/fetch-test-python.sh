@@ -1,9 +1,10 @@
 #!/bin/sh
 # platform: host-agnostic -- fetch on the runner, install these verified pkgs in the VM.
 #   usage: fetch-test-python.sh DEST
-#          Fetches the pinned test Python's pkg and every product it requires, transitively, into DEST,
-#          each verified against its release's SHA256SUMS, and writes DEST/install-order: one pkg file
-#          name per line, requires first, which tests/vm/run.sh installs in that order.
+#          Fetches the pinned test Python's pkg, the pinned openssl35 node requires, and every product
+#          either requires, transitively, into DEST, each verified against its release's SHA256SUMS, and
+#          writes DEST/install-order: one pkg file name per line, requires first, which tests/vm/run.sh
+#          installs in that order before node.
 set -eu
 SELF="$(cd "$(dirname "$0")" && pwd)"
 . "$SELF/../../build/msc.sh"
@@ -16,7 +17,8 @@ version="$(cat "$SELF/../../components/test-python/version")"
 #       until shipyard QUEUE 271 lets a consumer pin them
 empty="$(mktemp -d "${TMPDIR:-/tmp}/fetch-test-python.XXXXXX")"
 trap 'rm -rf "$empty"' EXIT
-plan="$(sh "$SHIPYARD/install-products.sh" --dry-run --root "$empty" "python315@$version")"
+openssl="$(cat "$SELF/../../components/openssl35/version")"
+plan="$(sh "$SHIPYARD/install-products.sh" --dry-run --root "$empty" "openssl35@$openssl" "python315@$version")"
 : > "$dest/install-order"
 while read -r verb short ver; do
   [ "$verb" = install ] || { echo "fetch-test-python: unexpected plan line: $verb $short $ver" >&2; exit 1; }

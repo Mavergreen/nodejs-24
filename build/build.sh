@@ -107,6 +107,10 @@ configure_args() {
   #           a host of another arch or OS could not run it; Node's configure already drops it when
   #           cross-compiling, so the native build drops it too or the two builds differ.
   base="--prefix=$PREFIX --with-intl=full-icu --download=all --fully-static --enable-static --without-node-snapshot"
+  # spec: INGREDIENTS.md "OpenSSL" -- libssl and libcrypto are openssl35's, linked from where its pkg
+  #       installs them, and TLS trusts OpenSSL's default store, which openssl35 unions with the keychain
+  o=/usr/local/mavergreen/openssl35
+  base="$base --shared-openssl --shared-openssl-includes=$o/include --shared-openssl-libpath=$o/lib --openssl-use-def-ca-store"
   # Cross: Node otherwise infers the target from the host it is running on.
   # --cross-compiling additionally stops it from running target binaries it builds.
   if [ "$MODE" = modern ]; then
@@ -200,6 +204,10 @@ _toolchain() { NODE_SRC="$SRC" . "$SELF/toolchain.sh"; }
 configure() {
   _toolchain
   _build_tools_shim
+  ossl="$(sh "$SELF/openssl35.sh")"
+  # platform: configure asks pkg-config for openssl too; only openssl35's own .pc files may answer,
+  #           never a Linux build host's
+  PKG_CONFIG_PATH="$ossl/lib/pkgconfig"; PKG_CONFIG_LIBDIR="$ossl/lib/pkgconfig"; export PKG_CONFIG_PATH PKG_CONFIG_LIBDIR
   # Compile the Node/V8 10.9 shim definitions.
   poly="$SRC/deps/mavericks-compat/polyfills.o"
   "$CC" $CFLAGS -c "$SRC/deps/mavericks-compat/polyfills.c" -o "$poly"
@@ -208,7 +216,9 @@ configure() {
   # generators in ways ./configure never records. A cross build's HOST toolset runs on the build machine
   # and needs no polyfill, so the library is scoped with target_conditions to _toolset=="target".
   if ! grep -q 'mavericks-compat/polyfills.o' "$SRC/common.gypi"; then
-    awk -v lib="$poly" '{print} /default_configuration.*Release/ && !d {printf "    \047target_conditions\047: [ [ \047_toolset==\"target\"\047, { \047libraries\047: [ \047%s\047 ] } ] ],\n", lib; d=1}' \
+    # spec: INGREDIENTS.md "OpenSSL" -- openssl35's dylibs have @rpath IDs, so every target executable
+    #       carries the rpath of the prefix its pkg installs them at
+    awk -v lib="$poly" -v rp="-Wl,-rpath,/usr/local/mavergreen/openssl35/lib" '{print} /default_configuration.*Release/ && !d {printf "    \047target_conditions\047: [ [ \047_toolset==\"target\"\047, { \047libraries\047: [ \047%s\047, \047%s\047 ] } ] ],\n", lib, rp; d=1}' \
       "$SRC/common.gypi" > "$SRC/common.gypi.tmp" && mv "$SRC/common.gypi.tmp" "$SRC/common.gypi"
   fi
   echo "build.sh: MODE=$MODE host=$HOST_OS prefix=$PREFIX"

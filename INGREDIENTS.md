@@ -8,11 +8,12 @@ A Node *major* is a product; this repo ships exactly ONE major, derived from the
 |---|---|---|---|
 | Node.js (line 24) | `UPSTREAM_VERSION` | ✅ capped `github-tags` on `nodejs/node` (`<25`) | fetch+verify+build a new `24.x`, cut `24.x-mavericks.1` |
 | clang22 (the compiler, its libc++ and Recaulk) | `components/clang22/version`; its Linux archive's `SHA256SUMS` line in `components/clang22/linux-sha256` | ✅ `github-releases` on `Mavergreen/clang-22`; the pins bot (`.github/workflows/pins-bot.yml`) writes `linux-sha256` on Renovate's branch | fetch+verify this host's clang22 (the Linux archive, the cross pkg on a modern Mac, the native pkg on 10.9), rebuild with it, and re-cut as `-mavericks.N+1` (by the push that bumps it) |
+| openssl35 (`libssl.3` and `libcrypto.3`, which `node` links and loads from the openssl35 pkg, which the pkg requires at this version or later) | `components/openssl35/version` | ✅ `github-releases` on `Mavergreen/openssl-35`, `-mavericks.N` versioning | `build/openssl35.sh` installs it at `/usr/local/mavergreen/openssl35` (shipyard's `install-products.sh`, on Linux too), node is rebuilt against it, and the push that bumps it publishes `-mavericks.N+1` |
 | rcodesign (apple-codesign) | `components/rcodesign/version` | ✅ `github-releases` on `indygreg/apple-platform-rs`, verified against that release's `SHA256SUMS` | CI only: signs the guest's sandbox test fixture (`build/prepare-sandbox-fixture.sh`), never the product; does not trigger repackaging |
 | llvm-project source (the Linux host's libc++) | `components/clang22/llvm-project` (`VERSION SHA256`, the release's own published digest) | ❌ **untrackable** by a bot: it must name the LLVM release clang22 is built from, which `build/host-libcxx.sh` and `tests/host-libcxx-pin-test.sh` enforce, so it moves by hand with a clang22 LLVM bump | a cross build on Linux builds libc++/libc++abi from it with clang22 for the host toolset (never shipped). Exit: clang22 shipping a Linux libc++ |
 | Linux host make and CMake | the runner image (`ubuntu-latest`) | ❌ **untrackable**: runner-provided and unpinned; each release records them in `build-info-cross.txt` (`build-make`, `updater-cmake`, `updater-build-tool`) | a runner image bump changes them with no commit; make drives the build, CMake configures the updater and the host libc++. Exit: a pinned toolchain for Linux hosts, which shipyard's queue tracks |
 | Acceptance-test Python | `components/test-python/version` | ✅ `github-releases` on `Mavergreen/python-315` | CI only; runs upstream tests in the Mavericks VM, does not trigger repackaging |
-| What the acceptance-test Python requires (openssl35, and ca-certs under it) | unpinned: shipyard's `install-products.sh --dry-run` resolves each to its latest release, until shipyard QUEUE 271 lets this repo pin them | ❌ untrackable until then | CI only; `tests/vm/fetch-test-python.sh` fetches them and the Mavericks VM installs them before Python, so a release of one changes no shipped byte |
+| What node's openssl35 and the acceptance-test Python require (ca-certs) | unpinned: shipyard's `install-products.sh --dry-run` resolves each to its latest release (a test tier may float; `--pin` would hold one) | ❌ untrackable | CI only; `tests/vm/fetch-test-python.sh` fetches them and the Mavericks VM installs them, with the pinned openssl35, before node and Python, so a release of one changes no shipped byte |
 | shipyard | `.github/workflows/*.yml` `uses: …@v1` | ✅ built-in github-actions manager | pulls new shared scripts/gate; does not change the node binary |
 | GitHub Actions | `.github/workflows/*.yml` `uses:` | ✅ built-in github-actions manager | CI-only; does not change the node binary |
 | Sparkle framework (updater) | shipyard's `MavericksSparkle` (fetched at configure time) | ✅ moves when shipyard's `v1` moves (CI installs `@v1`; a local build uses the installed shipyard pkg) | picked up by the next `build/updater.sh`; does not change the node binary |
@@ -115,10 +116,23 @@ reconcile.
 
 - upstream: UPSTREAM_VERSION
 - clang: components/clang22/version
+- openssl35: components/openssl35/version
+
+## OpenSSL
+
+`node` links openssl35's `libssl.3` and `libcrypto.3` (`--shared-openssl`) instead of Node's bundled
+OpenSSL, from `/usr/local/mavergreen/openssl35`, the path the openssl35 pkg installs them at; the build
+installs that pkg there first (`build/openssl35.sh`), on Linux too, so the headers, the `-L`, the rpath and
+`process.config` all name the path a user has. Their IDs are `@rpath/…`, and every target executable
+carries the rpath `/usr/local/mavergreen/openssl35/lib`. The pkg requires openssl35 at the pinned version
+or later, so a fix to OpenSSL reaches node through an openssl35 update. `--openssl-use-def-ca-store` makes
+TLS trust OpenSSL's default store, which openssl35's libcrypto unions with the keychain and backs with
+ca-certs' bundle, in place of Node's compiled-in roots. `--fully-static` is a no-op on macOS (Node's
+configure returns before adding `-static`), so dropping static OpenSSL changes no other link.
 
 ## Trust
 
-- trust: deviates: Node's bundled roots, system CA off by default (QUEUE NEW)
+- trust: deviates: TLS trusts openssl35's default store (keychain union over ca-certs' bundle), but no shared trust harness proves it yet (shipyard QUEUE 286, 219 part 3)
 
 ## Conformance deviations
 

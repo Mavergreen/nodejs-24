@@ -66,7 +66,7 @@ pkg() {
   sh "$SELF/hooks.sh" postinstall "$PREFIX" "$PRODUCT" > "$hook"
 
   sh "$SHIPYARD/stage_product.sh" --stage "$stage" --product "$PRODUCT" --name "$TITLE" --version "$FULL" \
-    --group "$GROUP" --line "$NODE_LINE" --scripts-out "$scripts" --preinstall-hook "$prehook" --postinstall-hook "$hook" \
+    --group "$GROUP" --line "$NODE_LINE" --requires "openssl35>=$(tr -d ' \t\r\n' < "$MAVERICKS_ROOT/components/openssl35/version")" --scripts-out "$scripts" --preinstall-hook "$prehook" --postinstall-hook "$hook" \
     --updater-app "$updater" >&2
   comp="$(sh "$SHIPYARD/build_component_pkg.sh" --root "$stage" --identifier "$IDENTIFIER" \
             --version "$FULL" --install-location / --scripts "$scripts" --out "$NODE_WORK/component.pkg")"

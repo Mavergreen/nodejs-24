@@ -1,0 +1,1 @@
+Node now uses the Mavergreen OpenSSL 3.5 package for TLS and crypto, and trusts its certificate store, which includes the macOS keychain.
