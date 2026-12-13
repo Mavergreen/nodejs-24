@@ -237,7 +237,7 @@ jobs:
       - name: Prepare guest harness
         run: |
           cp -R "$SHIPYARD_SCRIPTS" .shipyard-scripts
-          sh build/fetch-test-python.sh "$PWD/test-tools"
+          sh tests/vm/fetch-test-python.sh "$PWD/test-tools"
       - uses: Mavergreen/mavericks-vm@v1
         env:
           FULL: ${{ needs.version-check.outputs.version }}
