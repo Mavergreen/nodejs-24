@@ -68,7 +68,8 @@ case "$GOT" in
   *) fail "control: no anchor gave '$GOT', not a missing issuer (stderr: $(cat "$W/err"))" ;;
 esac
 
-ran=0
+ran=0; bad=0
+miss() { echo "FAIL: trust-table: $1"; bad=$((bad + 1)); }
 for d in "$TC"/consumer/*/; do
   d="${d%/}"; name="$(basename "$d")"
   want="$(key "$d" expect)"; [ "$want" = accept ] || want="$(key "$d" reason)"
@@ -86,19 +87,20 @@ for d in "$TC"/consumer/*/; do
     UNSPECIFIED) is=store-broken ;;
     UNABLE_TO_VERIFY_LEAF_SIGNATURE | UNABLE_TO_GET_ISSUER_CERT_LOCALLY | UNABLE_TO_GET_ISSUER_CERT \
       | SELF_SIGNED_CERT_IN_CHAIN | DEPTH_ZERO_SELF_SIGNED_CERT) is=untrusted ;;
-    *) fail "$name: node gave '$GOT', which maps to no verdict (stderr: $(cat "$W/err"))" ;;
+    *) is="no verdict" ;;
   esac
-  [ "$is" = "$want" ] || fail "$name: node gave $GOT ($is), not $want (stderr: $(cat "$W/err"))"
+  ran=$((ran + 1))
+  [ "$is" = "$want" ] || { miss "$name: node gave $GOT ($is), not $want (stderr: $(cat "$W/err"))"; continue; }
   es="$(printf '%s\n' "$es" | sed "s|\\\$STORE|$STORE|")"
   case "$es" in
-    empty) [ ! -s "$W/err" ] || fail "$name: expected no stderr, got: $(cat "$W/err")" ;;
+    empty) [ ! -s "$W/err" ] || { miss "$name: expected no stderr, got: $(cat "$W/err")"; continue; } ;;
     contains:*)
-      [ "$(lines)" = 1 ] || fail "$name: expected one stderr line, got: $(cat "$W/err")"
-      grep -qF "${es#contains:}" "$W/err" || fail "$name: stderr does not name '${es#contains:}': $(cat "$W/err")" ;;
-    *) fail "$name: unknown expect-stderr '$es'" ;;
+      [ "$(lines)" = 1 ] || { miss "$name: expected one stderr line, got: $(cat "$W/err")"; continue; }
+      grep -qF "${es#contains:}" "$W/err" || { miss "$name: stderr does not name '${es#contains:}': $(cat "$W/err")"; continue; } ;;
+    *) miss "$name: unknown expect-stderr '$es'"; continue ;;
   esac
   echo "ok: $name ($GOT)"
-  ran=$((ran + 1))
 done
 [ "$ran" -ge 17 ] || fail "only $ran consumer rows ran"
+[ "$bad" = 0 ] || fail "$bad of $ran consumer rows gave the wrong verdict"
 echo "trust-table: ok ($ran rows)"
