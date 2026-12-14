@@ -49,6 +49,8 @@ NODE_WORK="$work"; export NODE_WORK
 # spec: acceptance on real 10.9 -- mandatory guest checks must not turn exit 77 into green.
 sh tests/smoke-test.sh
 sh tests/startup-snapshot-test.sh
+# spec: INGREDIENTS.md "Trust" -- node gives every row of ca-certs' consumer table its verdict.
+sh tests/vm/trust-table.sh "$prefix/bin/node"
 cd "$work/node-v$upstream"
 mkdir -p "$root/vm-results"
 out/Release/cctest --gtest_output="xml:$root/vm-results/cctest.xml"

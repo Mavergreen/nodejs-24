@@ -1,0 +1,1 @@
+Node now reads the trust store ca-certs compiles, so it trusts and refuses certificates exactly as other Mavergreen tools on this Mac do.
