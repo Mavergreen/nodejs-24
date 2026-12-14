@@ -1,1 +1,1 @@
-Node now uses the Mavergreen OpenSSL 3.5 package for TLS and crypto, and trusts its certificate store, which includes the macOS keychain.
+Node now uses Mavergreen's OpenSSL 3.5 and trusts what this Mac trusts: keychain roots, including ones you added; Never Trust certificates are refused; root updates come from ca-certs, not Node.

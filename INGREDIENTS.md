@@ -133,7 +133,9 @@ configure returns before adding `-static`), so dropping static OpenSSL changes n
 
 ## Trust
 
-- trust: deviates: TLS trusts openssl35's default store (keychain union over ca-certs' bundle), but no shared trust harness proves it yet (shipyard QUEUE 286, 219 part 3)
+- trust: deviates: TLS trusts what this Mac trusts, through openssl35's default store (keychain anchors, user-added roots, Never Trust refused, roots from ca-certs' bundle), but ca-certs' consumer table cannot run until openssl35 ships compiled trust (shipyard QUEUE 286)
+
+DANE-EE and pinned keys, which the consumer table's README asks a consumer to test, do not apply: Node core has neither, and pinning is app code in `checkServerIdentity`. Revisit when Node core gains DANE or a pinning API.
 
 ## Conformance deviations
 
