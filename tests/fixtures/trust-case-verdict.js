@@ -23,7 +23,18 @@ const stall = setTimeout(() => {
 
 const pems = fs.readFileSync(process.argv[2], 'latin1')
   .match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
-const ders = pems.map((p) => new crypto.X509Certificate(p).raw);
+// spec: ca-certs CONSUMER.md, row 064 -- a block may carry bytes after its certificate. TLS sends each
+//       certificate at its own DER length (OpenSSL refuses a length mismatch before verifying), so the
+//       certificate is the block's leading DER SEQUENCE, as OpenSSL's PEM reader takes it.
+const derOf = (pem) => {
+  const b = Buffer.from(pem.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, ''), 'base64');
+  const l = b[1];
+  if (b[0] !== 0x30 || l === 0x80 || l > 0x84) throw new Error('trust-case-verdict: a block is no DER certificate');
+  const n = l < 0x80 ? 2 : 2 + (l & 0x7f);
+  const len = l < 0x80 ? l : [...b.subarray(2, n)].reduce((v, x) => v * 256 + x, 0);
+  return b.subarray(0, n + len);
+};
+const ders = pems.map(derOf);
 const u24 = (n) => Buffer.from([n >> 16 & 255, n >> 8 & 255, n & 255]);
 const handshake = (type, body) => Buffer.concat([Buffer.from([type]), u24(body.length), body]);
 const record = (body) => Buffer.concat([Buffer.from([22, 3, 3, body.length >> 8, body.length & 255]), body]);
