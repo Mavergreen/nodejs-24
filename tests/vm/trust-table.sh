@@ -1,7 +1,7 @@
 #!/bin/sh
 # platform: macOS-only -- runs the installed node against a relocated copy of the installed openssl35
 #   usage: sh tests/vm/trust-table.sh [NODE [OPENSSL35 [TRUST_CASES]]]
-#          node against ca-certs' consumer table (CONSUMER.md, format `mavergreen-trust 1`). NODE is
+#          node against ca-certs' consumer table (CONSUMER.md, formats `mavergreen-trust 1` and `2`). NODE is
 #          the installed node (default /usr/local/mavergreen/node24/bin/node), OPENSSL35 the installed
 #          openssl35 tree, TRUST_CASES the installed table (ca-certs' share/ca-certs/trust-cases).
 #          In a disposable copy of openssl35's bin, lib and etc at $W/openssl35, with every DYLD_*,

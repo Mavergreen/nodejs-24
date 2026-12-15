@@ -133,7 +133,7 @@ configure returns before adding `-static`), so dropping static OpenSSL changes n
 
 ## Trust
 
-- trust: mavergreen-trust 1: tests/vm/trust-table.sh
+- trust: mavergreen-trust 1 and 2: tests/vm/trust-table.sh
 
 TLS trusts what this Mac trusts: openssl35's default store reads the trust ca-certs compiles (keychain anchors, user-added roots, Never Trust refused, roots from ca-certs' bundle). `tests/vm/trust-table.sh` runs every row of ca-certs' consumer table through node on the 10.9 guest. node has no API that verifies a chain without a completed handshake, and the table ships no private keys, so a loopback server sends only a ServerHello and the row's chain, and the test reads the verify result node's client recorded (`tlsSocket._handle.verifyError`, an internal). Revisit when node gains a public verify-chain API, or that internal goes away: the test then fails rather than skips.
 
