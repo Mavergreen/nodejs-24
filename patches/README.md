@@ -42,3 +42,6 @@ pthread_override removal) live as a `fixups` step in build/build.sh, not here.
   carries the last two). V8's heap confines its mmap hints to one 32-bit
   region on Darwin, and mksnapshot writes addresses from that region into the startup snapshot, so a Linux
   host confines them too when the target is macOS. The target toolset, and any Mac host, are unchanged.
+- 0013-compiled-trust-env-test.patch: skip test-tls-sni-context-crl-only-openssl-ca where ca-certs'
+  compiled trust is present, since it trusts a CA through SSL_CERT_DIR, which family products do not
+  read (ca-certs CONSUMER.md, "No environment overrides"). Without compiled trust it runs as upstream.

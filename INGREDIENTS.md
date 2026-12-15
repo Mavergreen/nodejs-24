@@ -133,7 +133,7 @@ configure returns before adding `-static`), so dropping static OpenSSL changes n
 
 ## Trust
 
-- trust: keychain-union: tests/vm/trust-table.sh
+- trust: mavergreen-trust 1: tests/vm/trust-table.sh
 
 TLS trusts what this Mac trusts: openssl35's default store reads the trust ca-certs compiles (keychain anchors, user-added roots, Never Trust refused, roots from ca-certs' bundle). `tests/vm/trust-table.sh` runs every row of ca-certs' consumer table through node on the 10.9 guest. node has no API that verifies a chain without a completed handshake, and the table ships no private keys, so a loopback server sends only a ServerHello and the row's chain, and the test reads the verify result node's client recorded (`tlsSocket._handle.verifyError`, an internal). Revisit when node gains a public verify-chain API, or that internal goes away: the test then fails rather than skips.
 
@@ -143,6 +143,7 @@ DANE-EE and pinned keys, which the consumer table's README asks a consumer to te
 
 - pin:components/clang22/linux-sha256: verified Linux archive checksum metadata for the clang22 ingredient, written by pins-bot alongside components/clang22/version; the version pin remains the repackage trigger.
 - apple-clang:build/build.sh: a cross build on an Apple Silicon Mac compiles gyp's host toolset (torque, mksnapshot and the other build-time generators, never anything that ships) with Apple's clang and the Mac's own SDK, found through xcrun. clang22 cannot yet: it ships a C++ runtime for x86_64 10.9 only, and V8's host tools need a C++20 runtime for arm64. The release build runs on Linux and uses no Apple tool. Exit: clang22 (or the family's own distribution) shipping an arm64 host C++ runtime.
+- on-target:compiled-trust-env: `patches/0013-compiled-trust-env-test.patch` skips upstream's test-tls-sni-context-crl-only-openssl-ca where ca-certs' compiled trust is present: the test trusts a CA through SSL_CERT_DIR, which family products do not read (ca-certs CONSUMER.md, "No environment overrides"); without compiled trust it runs as upstream. Revisit if that rule changes.
 - on-target:upstream-specialized: upstream internet, documentation-tool, tick-processor and V8-maintenance suites are outside the runtime gate, as are documentation-generated addon examples. Revisit when adding coverage for those facilities; failures in the selected runtime suites are never suppressed.
 - on-target:updater-ui: package installation and updater registration are covered, but interactive Sparkle UI is not exercised in the headless VM. Revisit with an automated GUI acceptance harness.
 

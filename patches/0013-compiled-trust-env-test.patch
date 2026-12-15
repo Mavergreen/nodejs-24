@@ -1,0 +1,14 @@
+--- a/test/parallel/test-tls-sni-context-crl-only-openssl-ca.js
++++ b/test/parallel/test-tls-sni-context-crl-only-openssl-ca.js
+@@ -6,6 +6,11 @@
+ const { opensslCli } = require('../common/crypto');
+ if (!opensslCli)
+   common.skip('node compiled without OpenSSL CLI');
++// Mavericks' openssl35 reads ca-certs' compiled trust, beside it, in place of
++// SSL_CERT_FILE and SSL_CERT_DIR, which this test sets (ca-certs CONSUMER.md,
++// "No environment overrides"). Without compiled trust, upstream's applies.
++if (require('fs').existsSync('/usr/local/mavergreen/ca-certs/var/trust'))
++  common.skip('SSL_CERT_DIR is not read over ca-certs\' compiled trust');
+ 
+ // With --use-openssl-ca, an SNI context without a certificate that sets only
+ // `crl` must keep trusting CAs found in the OpenSSL certificate directory.
