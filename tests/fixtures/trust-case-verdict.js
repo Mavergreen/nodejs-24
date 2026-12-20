@@ -16,8 +16,14 @@ const tls = require('tls');
 const fs = require('fs');
 const crypto = require('crypto');
 
+// DIAGNOSTIC (nodejs-24#38, temporary): what the client got before a stall, printed only on exit 4.
+const t0 = process.hrtime.bigint();
+const ms = () => Number((process.hrtime.bigint() - t0) / 1000000n);
+const seen = [];
+const note = (s) => seen.push(`+${ms()}ms ${s}`);
 const stall = setTimeout(() => {
   console.error('trust-case-verdict: the client never took the Certificate message');
+  for (const s of seen) console.error(`trust-case-verdict: diag: ${s}`);
   process.exit(4);
 }, 15000);
 
@@ -46,6 +52,10 @@ const server = net.createServer((s) => {
     got = Buffer.concat([got, d]);
     if (got.length < 5 || got.length < 5 + got.readUInt16BE(3)) return;
     s.removeAllListeners('data');
+    s.on('data', (d) => note(`server got ${d.length} bytes from the client: ${d.toString('hex').slice(0, 64)}`
+      + (d[0] === 21 ? ` (alert record: level ${d[5]}, description ${d[6]})` : '')));
+    s.on('end', () => note('server: client sent FIN'));
+    s.on('close', () => note('server: socket closed'));
     const hello = got.subarray(9); // past the record header (5) and the handshake header (4)
     const sid = hello.subarray(35, 35 + hello[34]);
     const serverHello = Buffer.concat([
@@ -69,7 +79,18 @@ server.listen(0, '127.0.0.1', () => {
     // node reads the verify result itself, below; rejecting here would free the handle first.
     rejectUnauthorized: false,
   });
-  c.on('error', () => {});
+  const state = (w) => {
+    let ve = 'no handle';
+    try { if (c._handle && typeof c._handle.verifyError === 'function') { const v = c._handle.verifyError(); ve = v === null ? 'null' : `${v.code} ${v.message}`; } } catch (x) { ve = `threw ${x.message}`; }
+    let peer = 'none';
+    try { const p = c.getPeerCertificate(); peer = p && p.raw ? 'raw filled' : JSON.stringify(p); } catch (x) { peer = `threw ${x.message}`; }
+    note(`${w}: authorized=${c.authorized} authorizationError=${c.authorizationError} verifyError=${ve} peer=${peer}`);
+  };
+  c.on('error', (e) => {
+    note(`client error: code=${e.code} reason=${e.reason} library=${e.library} message=${JSON.stringify(e.message)}`);
+    state('at error');
+  });
+  c.on('close', (hadError) => { note(`client close (hadError=${hadError})`); state('at close'); });
   const poll = setInterval(() => {
     const peer = c.getPeerCertificate();
     if (!peer || !peer.raw) return;
