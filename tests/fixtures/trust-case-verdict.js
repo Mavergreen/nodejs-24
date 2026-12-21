@@ -20,7 +20,9 @@ const crypto = require('crypto');
 const t0 = process.hrtime.bigint();
 const ms = () => Number((process.hrtime.bigint() - t0) / 1000000n);
 const seen = [];
-const note = (s) => seen.push(`+${ms()}ms ${s}`);
+// After the client's error event every note is printed at once: a crash must not lose them.
+let live = false;
+const note = (s) => { const l = `+${ms()}ms ${s}`; if (live) console.error(`trust-case-verdict: diag: ${l}`); else seen.push(l); };
 const stall = setTimeout(() => {
   console.error('trust-case-verdict: the client never took the Certificate message');
   for (const s of seen) console.error(`trust-case-verdict: diag: ${s}`);
@@ -79,15 +81,15 @@ server.listen(0, '127.0.0.1', () => {
     // node reads the verify result itself, below; rejecting here would free the handle first.
     rejectUnauthorized: false,
   });
-  const state = (w) => {
-    let ve = 'no handle';
-    try { if (c._handle && typeof c._handle.verifyError === 'function') { const v = c._handle.verifyError(); ve = v === null ? 'null' : `${v.code} ${v.message}`; } } catch (x) { ve = `threw ${x.message}`; }
-    let peer = 'none';
-    try { const p = c.getPeerCertificate(); peer = p && p.raw ? 'raw filled' : JSON.stringify(p); } catch (x) { peer = `threw ${x.message}`; }
-    note(`${w}: authorized=${c.authorized} authorizationError=${c.authorizationError} verifyError=${ve} peer=${peer}`);
-  };
+  // Never touch c._handle once the handshake failed: verifyError() then segfaults in
+  // SSL_CIPHER_get_auth_nid (no current cipher), as the first diagnostic run showed.
+  const state = (w) => note(`${w}: authorized=${c.authorized} authorizationError=${c.authorizationError}`
+    + ` destroyed=${c.destroyed}`);
   c.on('error', (e) => {
-    note(`client error: code=${e.code} reason=${e.reason} library=${e.library} message=${JSON.stringify(e.message)}`);
+    for (const s of seen) console.error(`trust-case-verdict: diag: ${s}`);
+    seen.length = 0; live = true;
+    note(`client error: code=${e.code} reason=${e.reason} library=${e.library} function=${e.function}`
+      + ` message=${JSON.stringify(e.message)} stack=${JSON.stringify(e.opensslErrorStack)}`);
     state('at error');
   });
   c.on('close', (hadError) => { note(`client close (hadError=${hadError})`); state('at close'); });
