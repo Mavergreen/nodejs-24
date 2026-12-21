@@ -4,11 +4,17 @@
 //   default trust: "verified", "HOSTNAME" when the chain verifies but the leaf does not name
 //   trust-case.test, or the OpenSSL verify error code node reports (UNABLE_TO_VERIFY_LEAF_SIGNATURE,
 //   CERT_REJECTED, ...). Exit 0 with a verdict; 3 when node no longer has the internal this reads;
-//   4 when the client never took the Certificate message.
+//   4 when the client never took the Certificate message; 5 when the handshake failed and openssl35
+//   named no ca-certs refusal.
 //   No private key is needed: a loopback server writes a plaintext TLS 1.2 ServerHello and Certificate
 //   carrying CHAIN, then stalls. The client verifies the chain as it takes the Certificate message,
 //   the same X509_verify_cert through node's own SecureContext as a real connection, and its verify
 //   result is read then, while the handshake waits for a ServerKeyExchange that never comes.
+//   A chain ca-certs denies, or any chain under a broken store, aborts the handshake instead, and the
+//   client's error names why: "denied by ca-certs" gives CERT_REJECTED, "ca-certs store is broken"
+//   UNSPECIFIED. The aborted handshake's handle is never read: node crashes reading it.
+// spec: ca-certs CONSUMER.md, rule 5 -- denied is the last word, and the refusal reads "denied";
+//       openssl35 patches/0006 names the deny and the broken store in the handshake's error.
 // spec: shipyard QUEUE 286 ruling (A') -- revisit when node gains a public verify-chain API, or the
 //       internal (tlsSocket._handle.verifyError) goes away; until then a missing internal fails, never skips.
 const net = require('net');
@@ -16,16 +22,8 @@ const tls = require('tls');
 const fs = require('fs');
 const crypto = require('crypto');
 
-// DIAGNOSTIC (nodejs-24#38, temporary): what the client got before a stall, printed only on exit 4.
-const t0 = process.hrtime.bigint();
-const ms = () => Number((process.hrtime.bigint() - t0) / 1000000n);
-const seen = [];
-// After the client's error event every note is printed at once: a crash must not lose them.
-let live = false;
-const note = (s) => { const l = `+${ms()}ms ${s}`; if (live) console.error(`trust-case-verdict: diag: ${l}`); else seen.push(l); };
 const stall = setTimeout(() => {
   console.error('trust-case-verdict: the client never took the Certificate message');
-  for (const s of seen) console.error(`trust-case-verdict: diag: ${s}`);
   process.exit(4);
 }, 15000);
 
@@ -54,10 +52,6 @@ const server = net.createServer((s) => {
     got = Buffer.concat([got, d]);
     if (got.length < 5 || got.length < 5 + got.readUInt16BE(3)) return;
     s.removeAllListeners('data');
-    s.on('data', (d) => note(`server got ${d.length} bytes from the client: ${d.toString('hex').slice(0, 64)}`
-      + (d[0] === 21 ? ` (alert record: level ${d[5]}, description ${d[6]})` : '')));
-    s.on('end', () => note('server: client sent FIN'));
-    s.on('close', () => note('server: socket closed'));
     const hello = got.subarray(9); // past the record header (5) and the handshake header (4)
     const sid = hello.subarray(35, 35 + hello[34]);
     const serverHello = Buffer.concat([
@@ -81,18 +75,19 @@ server.listen(0, '127.0.0.1', () => {
     // node reads the verify result itself, below; rejecting here would free the handle first.
     rejectUnauthorized: false,
   });
-  // Never touch c._handle once the handshake failed: verifyError() then segfaults in
-  // SSL_CIPHER_get_auth_nid (no current cipher), as the first diagnostic run showed.
-  const state = (w) => note(`${w}: authorized=${c.authorized} authorizationError=${c.authorizationError}`
-    + ` destroyed=${c.destroyed}`);
   c.on('error', (e) => {
-    for (const s of seen) console.error(`trust-case-verdict: diag: ${s}`);
-    seen.length = 0; live = true;
-    note(`client error: code=${e.code} reason=${e.reason} library=${e.library} function=${e.function}`
-      + ` message=${JSON.stringify(e.message)} stack=${JSON.stringify(e.opensslErrorStack)}`);
-    state('at error');
+    clearTimeout(stall);
+    const said = [e.message, ...(e.opensslErrorStack || [])].join('\n');
+    if (said.includes('denied by ca-certs')) console.log('CERT_REJECTED');
+    else if (said.includes('ca-certs store is broken')) console.log('UNSPECIFIED');
+    else {
+      console.error(`trust-case-verdict: the handshake failed with no ca-certs refusal named: code=${e.code}`
+        + ` reason=${e.reason} library=${e.library} function=${e.function} message=${JSON.stringify(e.message)}`
+        + ` opensslErrorStack=${JSON.stringify(e.opensslErrorStack || [])}`);
+      process.exit(5);
+    }
+    process.exit(0);
   });
-  c.on('close', (hadError) => { note(`client close (hadError=${hadError})`); state('at close'); });
   const poll = setInterval(() => {
     const peer = c.getPeerCertificate();
     if (!peer || !peer.raw) return;

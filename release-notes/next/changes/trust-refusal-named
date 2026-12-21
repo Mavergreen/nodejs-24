@@ -1,0 +1,1 @@
+Node's build checks that when ca-certs denies a certificate or its trust store is broken, the connection fails at once and the error names which.
