@@ -4,11 +4,17 @@
 //   default trust: "verified", "HOSTNAME" when the chain verifies but the leaf does not name
 //   trust-case.test, or the OpenSSL verify error code node reports (UNABLE_TO_VERIFY_LEAF_SIGNATURE,
 //   CERT_REJECTED, ...). Exit 0 with a verdict; 3 when node no longer has the internal this reads;
-//   4 when the client never took the Certificate message.
+//   4 when the client never took the Certificate message; 5 when the handshake failed and openssl35
+//   named no ca-certs refusal.
 //   No private key is needed: a loopback server writes a plaintext TLS 1.2 ServerHello and Certificate
 //   carrying CHAIN, then stalls. The client verifies the chain as it takes the Certificate message,
 //   the same X509_verify_cert through node's own SecureContext as a real connection, and its verify
 //   result is read then, while the handshake waits for a ServerKeyExchange that never comes.
+//   A chain ca-certs denies, or any chain under a broken store, aborts the handshake instead, and the
+//   client's error names why: "denied by ca-certs" gives CERT_REJECTED, "ca-certs store is broken"
+//   UNSPECIFIED. The aborted handshake's handle is never read: node crashes reading it.
+// spec: ca-certs CONSUMER.md, rule 5 -- denied is the last word, and the refusal reads "denied";
+//       openssl35 patches/0006 names the deny and the broken store in the handshake's error.
 // spec: shipyard QUEUE 286 ruling (A') -- revisit when node gains a public verify-chain API, or the
 //       internal (tlsSocket._handle.verifyError) goes away; until then a missing internal fails, never skips.
 const net = require('net');
@@ -69,7 +75,19 @@ server.listen(0, '127.0.0.1', () => {
     // node reads the verify result itself, below; rejecting here would free the handle first.
     rejectUnauthorized: false,
   });
-  c.on('error', () => {});
+  c.on('error', (e) => {
+    clearTimeout(stall);
+    const said = [e.message, ...(e.opensslErrorStack || [])].join('\n');
+    if (said.includes('denied by ca-certs')) console.log('CERT_REJECTED');
+    else if (said.includes('ca-certs store is broken')) console.log('UNSPECIFIED');
+    else {
+      console.error(`trust-case-verdict: the handshake failed with no ca-certs refusal named: code=${e.code}`
+        + ` reason=${e.reason} library=${e.library} function=${e.function} message=${JSON.stringify(e.message)}`
+        + ` opensslErrorStack=${JSON.stringify(e.opensslErrorStack || [])}`);
+      process.exit(5);
+    }
+    process.exit(0);
+  });
   const poll = setInterval(() => {
     const peer = c.getPeerCertificate();
     if (!peer || !peer.raw) return;

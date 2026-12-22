@@ -10,7 +10,7 @@
 #          $W/ca-certs/var/trust/system/current names a copy of its outputs/ ($STORE; mode 000 for
 #          unreadable=outputs, not run as root), and tests/fixtures/trust-case-verdict.js gives node's
 #          verdict on its chain.pem. Every row must give its expect/reason and its expect-stderr.
-#          Verdicts: verified is accept; CERT_REJECTED is denied (openssl35's veto); UNSPECIFIED with
+#          Verdicts: verified is accept; CERT_REJECTED is denied (openssl35 names the deny); UNSPECIFIED with
 #          one stderr line is store-broken (openssl35's broken store); a missing issuer is untrusted.
 # spec: shipyard QUEUE 286 ruling (A') -- node's own verdict on every row, by a keyless loopback handshake
 set -eu
