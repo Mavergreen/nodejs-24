@@ -117,6 +117,7 @@ reconcile.
 - upstream: UPSTREAM_VERSION
 - clang: components/clang22/version
 - openssl35: components/openssl35/version
+- libcxx22-floor: components/libcxx22/floor
 
 ## OpenSSL
 
@@ -130,6 +131,16 @@ anchors and denials openssl35 reads (shipyard QUEUE 286's trust compiler). `--op
 TLS trust OpenSSL's default store, which openssl35's libcrypto unions with the keychain and backs with
 ca-certs' bundle, in place of Node's compiled-in roots. `--fully-static` is a no-op on macOS (Node's
 configure returns before adding `-static`), so dropping static OpenSSL changes no other link.
+
+## libcxx22
+
+`libnode` and every target image link libcxx22's `libc++.1.dylib`, from `/usr/local/mavergreen/libcxx22`,
+the path its pkg installs it at, so a program embedding Node shares one libc++ with it: the embedding API
+passes `std::` objects across the boundary. The build installs the libcxx22 of the clang-22 release
+`components/clang22/version` names (`build/libcxx22.sh`), on Linux too; the two ship in one release, so
+libcxx22 has no pin of its own, and its headers are clang22's. The pkg requires libcxx22 at
+`components/libcxx22/floor`, the oldest release whose `libc++.1.dylib` exports what node binds. The floor
+is no Renovate pin: it moves only when a build binds a symbol the floor lacks.
 
 ## Trust
 

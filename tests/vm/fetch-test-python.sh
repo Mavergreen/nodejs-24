@@ -18,7 +18,9 @@ version="$(cat "$SELF/../../components/test-python/version")"
 empty="$(mktemp -d "${TMPDIR:-/tmp}/fetch-test-python.XXXXXX")"
 trap 'rm -rf "$empty"' EXIT
 openssl="$(cat "$SELF/../../components/openssl35/version")"
-plan="$(sh "$SHIPYARD/install-products.sh" --dry-run --root "$empty" "openssl35@$openssl" "python315@$version")"
+# spec: INGREDIENTS.md "libcxx22" -- node requires the libcxx22 of the clang-22 release the clang22 pin names
+libcxx22="$(sh "$SELF/../../build/libcxx22.sh" --version)"
+plan="$(sh "$SHIPYARD/install-products.sh" --dry-run --root "$empty" "openssl35@$openssl" "libcxx22@$libcxx22" "python315@$version")"
 : > "$dest/install-order"
 while read -r verb short ver; do
   [ "$verb" = install ] || { echo "fetch-test-python: unexpected plan line: $verb $short $ver" >&2; exit 1; }
@@ -26,7 +28,10 @@ while read -r verb short ver; do
   [ -n "$repo" ] || { echo "fetch-test-python: $short is not in shipyard's product-names" >&2; exit 1; }
   base="https://github.com/Mavergreen/$repo/releases/download/$ver"
   shipyard_curl "$base/SHA256SUMS" "$dest/SHA256SUMS"
-  asset="$(awk '$2 ~ /\.pkg$/ {print $2}' "$dest/SHA256SUMS")"
+  # platform: one release may ship several products' pkgs (clang-22 ships clang22's and libcxx22's), each
+  #           named <short>-<version>.pkg; a release of one product lists a single pkg
+  asset="$(awk -v n="$short-$ver.pkg" '$2 == n {print $2}' "$dest/SHA256SUMS")"
+  [ -n "$asset" ] || asset="$(awk '$2 ~ /\.pkg$/ {print $2}' "$dest/SHA256SUMS")"
   [ "$(printf '%s\n' "$asset" | grep -c .)" -eq 1 ] || { echo "fetch-test-python: $repo $ver lists no single .pkg" >&2; exit 1; }
   sha="$(awk -v name="$asset" '$2 == name {print $1}' "$dest/SHA256SUMS")"
   shipyard_fetch_verified "$base/$asset" "$sha" "$dest" "$asset"
