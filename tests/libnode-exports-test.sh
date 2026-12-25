@@ -14,6 +14,8 @@ SRC="$(printf '%s\n' "$paths" | sed -n 's/^SRC=//p')"
 NODE_WORK="$(printf '%s\n' "$paths" | sed -n 's/^NODE_WORK=//p')"
 R="$SRC/out/Release"
 [ -x "$R/node" ] || { echo "not built ($R/node) -- skipping"; exit 77; }
+# platform: the 10.9 guest's test bundle links out/Release/node to the installed node and ships no build tree.
+[ ! -L "$R/node" ] || { echo "$R/node is a link to an installed node, not a build -- skipping"; exit 77; }
 CL="$(sh "$root/build/fetch-clang22.sh")"
 NM="$CL/bin/llvm-nm"
 x="$(mktemp -d "${TMPDIR:-/tmp}/libnode-exports-test.XXXXXX")"; trap 'rm -rf "$x"' EXIT

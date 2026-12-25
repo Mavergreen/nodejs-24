@@ -50,7 +50,6 @@ NODE_WORK="$work"; export NODE_WORK
 sh tests/smoke-test.sh
 sh tests/startup-snapshot-test.sh
 sh tests/embed-host-loop-test.sh
-{ echo; cat "$root/vm-results/update-path.md"; } >> "$root/vm-results/embedding-findings.md"
 # spec: INGREDIENTS.md "Trust" -- node gives every row of ca-certs' consumer table its verdict.
 sh tests/vm/trust-table.sh "$prefix/bin/node"
 # spec: Task 10 -- the upstream suites prove the installed libnode: no libnode rides in the test bundle, and

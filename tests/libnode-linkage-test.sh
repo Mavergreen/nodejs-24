@@ -13,6 +13,8 @@ PREFIX="$(printf '%s\n' "$paths" | sed -n 's/^PREFIX=//p')"
 NODE_VERSION="$(printf '%s\n' "$paths" | sed -n 's/^NODE_VERSION=//p')"
 R="$SRC/out/Release"
 [ -x "$R/node" ] || { echo "not built ($R/node) -- skipping"; exit 77; }
+# platform: the 10.9 guest's test bundle links out/Release/node to the installed node and ships no build tree.
+[ ! -L "$R/node" ] || { echo "$R/node is a link to an installed node, not a build -- skipping"; exit 77; }
 M="$(sed -n 's/^#define NODE_MODULE_VERSION \([0-9][0-9]*\)$/\1/p' "$SRC/src/node_version.h")"
 [ -n "$M" ] || fail "no NODE_MODULE_VERSION in $SRC/src/node_version.h"
 CL="$(sh "$root/build/fetch-clang22.sh")"

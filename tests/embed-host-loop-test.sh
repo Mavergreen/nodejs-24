@@ -149,6 +149,9 @@ mkdir -p "$root/vm-results"
   echo "## Lifecycle"
   echo "- InitializeOncePerProcess once per process, TearDownOncePerProcess once at the end: this host does exactly that. Whether a second Initialize after TearDown works: UNVERIFIED."
   echo "- libnode is never dlclosed by this host; whether dlclose is safe: UNVERIFIED."
+  # spec: tests/vm/update-path.sh -- the guest's update-path report belongs to the findings; folded in here,
+  #       so a later run of this test cannot drop it
+  if [ -f "$root/vm-results/update-path.md" ]; then echo; cat "$root/vm-results/update-path.md"; fi
 } > "$root/vm-results/embedding-findings.md"
 echo "findings: $root/vm-results/embedding-findings.md"
 echo "PASS: embed-host-loop"
