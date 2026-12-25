@@ -109,7 +109,7 @@ if [ -z "$nsapp" ]; then
 fi
 
 # spec: the findings report Recaulk asked for, every line measured in this run or marked UNVERIFIED.
-m="measured (run ${GITHUB_RUN_ID:-local, $(uname -n) $(sw_vers -productVersion)})"
+m="measured (on $(uname -n), Mac OS X $(sw_vers -productVersion))"
 ev() { sed -n "s/^EVENT $2 //p" "$x/$1.out" | sed 1q; }
 tm() { tail -1 "$x/$1.err" | sed 's/^TIMING //'; }
 mkdir -p "$root/vm-results"

@@ -242,15 +242,18 @@ jobs:
           name: nodejs-vm-tests
           path: dist
       - name: Prepare guest harness
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           cp -R "$SHIPYARD_SCRIPTS" .shipyard-scripts
           sh tests/vm/fetch-test-python.sh "$PWD/test-tools"
+          sh tests/vm/fetch-previous.sh "$PWD/test-tools"
       - uses: Mavergreen/mavericks-vm@v1
         env:
           FULL: ${{ needs.version-check.outputs.version }}
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
-          envs: FULL GITHUB_RUN_ID
+          envs: FULL
           debug-on-error: true
           run: sh tests/vm/run.sh
       - uses: actions/upload-artifact@v7
