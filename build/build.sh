@@ -3,7 +3,7 @@
 # build/build.sh <subcommand> -- the Node build, decomposed. This repo ships ONE Node major line,
 # derived from the root UPSTREAM_VERSION (see build/paths.sh). Subcommands:
 #   configure-args   print the ./configure argv for this line (dry; no compiler)
-#   target-gypi POLY M  print what configure adds to common.gypi for the target toolset (dry)
+#   target-gypi POLY M CLANG22  print what configure adds to common.gypi for the target toolset (dry)
 #   host-env         print the host-toolset environment a cross build gives ./configure and make (dry)
 #   fetch            download + checksum-verify + extract this line's Node source into $NODE_WORK
 #   patch            apply patches/* + deterministic 10.9 fixups to the extracted tree
@@ -209,13 +209,17 @@ stage_compat() {
 _toolchain() { NODE_SRC="$SRC" . "$SELF/toolchain.sh"; }
 
 # The settings configure adds to common.gypi's target_defaults for gyp's TARGET toolset ($1 the compiled
-# polyfills, $2 NODE_MODULE_VERSION). A cross build's host toolset runs on the build machine and gets none.
+# polyfills, $2 NODE_MODULE_VERSION, $3 clang22's prefix). A cross build's host toolset runs on the build
+# machine and gets none.
 # spec: INGREDIENTS.md "OpenSSL", "libcxx22" and "libnode" -- every target image carries absolute rpaths
 #       into the prefixes node, openssl35 and libcxx22 install at, and libnode its Mach-O versions
+# spec: INGREDIENTS.md "libcxx22" -- every target image links libcxx22's libc++.1.dylib, as llvm22 does:
+#       clang22's ld64.lld itself, since portable-ld would add its hidden libc++.a
 target_gypi() {
   # Written with @ for gyp's single quote: the one line is gyp (Python) syntax inside a shell string.
   printf '%s\n' "    @target_conditions@: [ [ @_toolset==\"target\"@, {
-      @libraries@: [ @$1@, @-Wl,-rpath,/usr/local/mavergreen/openssl35/lib@, @-Wl,-rpath,/usr/local/mavergreen/libcxx22/lib@ ],
+      @libraries@: [ @$1@, @-Wl,-rpath,/usr/local/mavergreen/openssl35/lib@, @-Wl,-rpath,/usr/local/mavergreen/libcxx22/lib@,
+        @--ld-path=$3/bin/ld64.lld@, @/usr/local/mavergreen/libcxx22/lib/libc++.1.dylib@ ],
       @target_conditions@: [
         [ @_type==\"executable\"@, { @libraries@: [ @-Wl,-rpath,$PREFIX/lib@ ] } ],
         [ @_type==\"shared_library\"@, { @libraries@: [ @-Wl,-current_version,$NODE_VERSION@, @-Wl,-compatibility_version,$2.0.0@ ] } ] ] } ] ]," \
@@ -226,6 +230,7 @@ configure() {
   _toolchain
   _build_tools_shim
   ossl="$(sh "$SELF/openssl35.sh")"
+  sh "$SELF/libcxx22.sh" > /dev/null
   # platform: configure asks pkg-config for openssl too; only openssl35's own .pc files may answer,
   #           never a Linux build host's
   PKG_CONFIG_PATH="$ossl/lib/pkgconfig"; PKG_CONFIG_LIBDIR="$ossl/lib/pkgconfig"; export PKG_CONFIG_PATH PKG_CONFIG_LIBDIR
@@ -239,7 +244,7 @@ configure() {
   if ! grep -q 'mavericks-compat/polyfills.o' "$SRC/common.gypi"; then
     m="$(sed -n 's/^#define NODE_MODULE_VERSION \([0-9][0-9]*\)$/\1/p' "$SRC/src/node_version.h")"
     [ -n "$m" ] || { echo "build.sh: no NODE_MODULE_VERSION in $SRC/src/node_version.h" >&2; exit 1; }
-    target_gypi "$poly" "$m" > "$SRC/common.gypi.target"
+    target_gypi "$poly" "$m" "$TCP" > "$SRC/common.gypi.target"
     awk -v f="$SRC/common.gypi.target" '{print} /default_configuration.*Release/ && !d {while ((getline l < f) > 0) print l; d=1}' \
       "$SRC/common.gypi" > "$SRC/common.gypi.tmp" && mv "$SRC/common.gypi.tmp" "$SRC/common.gypi"
     rm -f "$SRC/common.gypi.target"
@@ -291,7 +296,7 @@ guard() {
 
 case "${1:?usage: build.sh <configure-args|host-env|host-compiler|fetch|patch|stage-compat|configure|make|guard|all>}" in
   configure-args) configure_args ;;
-  target-gypi)    target_gypi "${2:?usage: build.sh target-gypi POLYFILLS_O MODULE_VERSION}" "${3:?usage: build.sh target-gypi POLYFILLS_O MODULE_VERSION}" ;;
+  target-gypi)    target_gypi "${2:?usage: build.sh target-gypi POLYFILLS_O MODULE_VERSION CLANG22}" "${3:?usage: build.sh target-gypi POLYFILLS_O MODULE_VERSION CLANG22}" "${4:?usage: build.sh target-gypi POLYFILLS_O MODULE_VERSION CLANG22}" ;;
   host-env)       host_env ;;
   host-compiler)  _write_host_compiler "${2:?usage: build.sh host-compiler OUT REAL [FLAGS [LINK]]}" "${3:?usage: build.sh host-compiler OUT REAL [FLAGS [LINK]]}" "${4:-}" "${5:-}" ;;
   fetch)          fetch ;;
