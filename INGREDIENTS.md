@@ -164,6 +164,7 @@ DANE-EE and pinned keys, which the consumer table's README asks a consumer to te
 
 ## Conformance deviations
 
+- unlinked:components/libcxx22/floor: the floor fetches nothing, so no release describes its change. It names the oldest libcxx22 release whose `libc++.1.dylib` exports what node binds (see "libcxx22"). libcxx22 ships in clang-22's releases, whose notes the clang22 pin links.
 - pin:components/clang22/linux-sha256: verified Linux archive checksum metadata for the clang22 ingredient, written by pins-bot alongside components/clang22/version; the version pin remains the repackage trigger.
 - apple-clang:build/build.sh: a cross build on an Apple Silicon Mac compiles gyp's host toolset (torque, mksnapshot and the other build-time generators, never anything that ships) with Apple's clang and the Mac's own SDK, found through xcrun. clang22 cannot yet: it ships a C++ runtime for x86_64 10.9 only, and V8's host tools need a C++20 runtime for arm64. The release build runs on Linux and uses no Apple tool. Exit: clang22 (or the family's own distribution) shipping an arm64 host C++ runtime.
 - on-target:compiled-trust-env: `patches/0013-compiled-trust-env-test.patch` skips upstream's test-tls-sni-context-crl-only-openssl-ca where ca-certs' compiled trust is present: the test trusts a CA through SSL_CERT_DIR, which family products do not read (ca-certs CONSUMER.md, "No environment overrides"); without compiled trust it runs as upstream. Revisit if that rule changes.
