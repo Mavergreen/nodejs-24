@@ -2,7 +2,7 @@
 # platform: host-agnostic
 #   usage: HOST_NODE=<native node> sh build/prepare-vm-tests.sh
 #          Cross-compiles Node's native test fixtures for the stock 10.9 guest and bundles them, with the
-#          upstream test tree, cctest, embedtest and a signed sandbox fixture, as $NODE_WORK/node-vm-tests.tar.gz.
+#          upstream test tree, cctest, embedtest, the host-loop embedder and a signed sandbox fixture, as $NODE_WORK/node-vm-tests.tar.gz.
 set -eu
 SELF="$(cd "$(dirname "$0")" && pwd)"
 MAVERICKS_ROOT="$(cd "$SELF/.." && pwd)"; export MAVERICKS_ROOT
@@ -54,6 +54,13 @@ LC_ALL=en_US.UTF-8 tar --exclude='./out' --exclude='./.git' -cf "$NODE_WORK/vm-s
 LC_ALL=en_US.UTF-8 tar -xf "$NODE_WORK/vm-source.tar" -C "$bundle"
 rm "$NODE_WORK/vm-source.tar"
 cp out/Release/cctest out/Release/embedtest "$bundle/out/Release/"
+# spec: tests/embed-host-loop-test.sh -- the host-loop embedder, built as an embedder builds against what ships:
+#       the headers install.py stages and the built libnode
+estage="$NODE_WORK/embed-stage"
+rm -rf "$estage"; mkdir -p "$estage/lib"
+cp -R "$headers/include" "$estage/include"
+cp out/Release/libnode.*.dylib "$estage/lib/"
+TCP="$TCP" sh "$SELF/build-embed-test.sh" "$estage" "$bundle/out/Release" > /dev/null
 sh "$SELF/prepare-sandbox-fixture.sh" "$SRC/out/Release/node" \
   "$SRC/test/fixtures/macos-app-sandbox" "$bundle/out/Release/macos-sandbox"
 # platform: tests use both process.execPath and out/Release/node; both must resolve the installed pkg.
