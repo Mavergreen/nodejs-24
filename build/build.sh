@@ -213,6 +213,7 @@ _toolchain() { NODE_SRC="$SRC" . "$SELF/toolchain.sh"; }
 # machine and gets none.
 # spec: INGREDIENTS.md "OpenSSL", "libcxx22" and "libnode" -- every target image carries absolute rpaths
 #       into the prefixes node, openssl35 and libcxx22 install at, and libnode its Mach-O versions
+# spec: INGREDIENTS.md "libnode" -- libnode hides every back-fill librecaulk.a and the polyfills define
 # spec: INGREDIENTS.md "libcxx22" -- every target image links libcxx22's libc++.1.dylib, as llvm22 does:
 #       clang22's ld64.lld itself, since portable-ld would add its hidden libc++.a
 target_gypi() {
@@ -222,7 +223,8 @@ target_gypi() {
         @--ld-path=$3/bin/ld64.lld@, @/usr/local/mavergreen/libcxx22/lib/libc++.1.dylib@ ],
       @target_conditions@: [
         [ @_type==\"executable\"@, { @libraries@: [ @-Wl,-rpath,$PREFIX/lib@ ] } ],
-        [ @_type==\"shared_library\"@, { @libraries@: [ @-Wl,-current_version,$NODE_VERSION@, @-Wl,-compatibility_version,$2.0.0@ ] } ] ] } ] ]," \
+        [ @_type==\"shared_library\"@, { @libraries@: [ @-Wl,-current_version,$NODE_VERSION@, @-Wl,-compatibility_version,$2.0.0@,
+          @-Wl,-unexported_symbols_list,$NODE_WORK/libnode.unexported@ ] } ] ] } ] ]," \
     | tr '@' "'"
 }
 
@@ -237,6 +239,8 @@ configure() {
   # Compile the Node/V8 10.9 shim definitions.
   poly="$SRC/deps/mavericks-compat/polyfills.o"
   "$CC" $CFLAGS -c "$SRC/deps/mavericks-compat/polyfills.c" -o "$poly"
+  TCP="$TCP" sh "$SELF/unexported-symbols.sh" "$TCP/lib/librecaulk.a" "$poly" 2>/dev/null > "$NODE_WORK/libnode.unexported"
+  [ -s "$NODE_WORK/libnode.unexported" ] || { echo "build.sh: wrote no $NODE_WORK/libnode.unexported" >&2; exit 1; }
   # Link those definitions into every executable of gyp's TARGET toolset (not just `node`), as a global
   # library in common.gypi's target_defaults. Appending to LDFLAGS is not enough: gyp reads flags for its
   # generators in ways ./configure never records. A cross build's HOST toolset runs on the build machine
@@ -291,7 +295,7 @@ guard() {
   [ -x "$bin" ] || { echo "build.sh: not built ($bin absent) — skipping guard"; exit 77; }
   _toolchain
   OTOOL="$TCP/bin/llvm-otool" LIPO="$TCP/bin/llvm-lipo" NM="$TCP/bin/llvm-nm" STRINGS="$TCP/bin/llvm-strings" \
-    sh "$SHIPYARD/assert_binary_compatible.sh" "$bin"
+    sh "$SHIPYARD/assert_binary_compatible.sh" "$bin" "$SRC"/out/Release/libnode.*.dylib
 }
 
 case "${1:?usage: build.sh <configure-args|host-env|host-compiler|fetch|patch|stage-compat|configure|make|guard|all>}" in

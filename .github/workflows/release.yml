@@ -137,6 +137,9 @@ jobs:
 
       # spec: tests/lib/x86_64.sh -- what executes the shipped x86_64 node skips here and runs in on-mavericks.
       - name: Every host-agnostic test runs, and none skips
+        # spec: tests/libnode-exports-test.sh -- reads the last published release with gh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh" --strict-host
 
       - name: Prepare upstream tests for Mavericks
