@@ -43,6 +43,9 @@ pkg() {
   #           environment build/build.sh sets up; install.py is what that target runs afterwards.
   ( cd "$SRC" && "$PY" tools/install.py install --dest-dir "$stage" --prefix "$PREFIX" ) >&2
   [ -x "$stage$PREFIX/bin/node" ] || { echo "package.sh: staging produced no $PREFIX/bin/node" >&2; exit 1; }
+  # spec: INGREDIENTS.md "libnode" -- share/node/embedding.json tells an embedder what this tree ships
+  mkdir -p "$stage$PREFIX/share/node"
+  sh "$SELF/embedding-json.sh" "$stage$PREFIX" "$FULL" > "$stage$PREFIX/share/node/embedding.json"
 
   mkdir -p "$stage$PREFIX/libexec/mavergreen"
   cp "$SELF/startup-snapshot.sh" "$stage$PREFIX/libexec/mavergreen/build-startup-snapshot"

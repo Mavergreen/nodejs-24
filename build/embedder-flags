@@ -1,0 +1,9 @@
+# spec: INGREDIENTS.md "libnode" -- what an embedder compiles with against include/node, one argument per
+#       line: a -D line is a define (embedding.json's "defines", without the -D), any other a C++ flag
+#       ("cxxflags"). The V8 switches that change the embedding ABI are all 0 (tests/process-config-test.sh),
+#       so none of their defines belongs here.
+-std=c++20
+-D_DARWIN_USE_64_BIT_INODE=1
+-fno-aligned-new
+-faligned-allocation
+-D_LIBCPP_DISABLE_AVAILABILITY

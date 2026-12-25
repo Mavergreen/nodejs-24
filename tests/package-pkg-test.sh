@@ -32,9 +32,15 @@ comp="$(dirname "$comp")"
 gzip -dc < "$comp/Payload" > "$x/payload.cpio" || fail "the node$L payload must decompress"
 mkdir "$x/root"
 ( cd "$x/root" && cpio -id --quiet < "$x/payload.cpio" ) || fail "cpio must extract the node$L payload"
-for f in bin/node bin/npm bin/npx include/node/node.h mavergreen.plist libexec/mavergreen/build-startup-snapshot; do
+for f in bin/node bin/npm bin/npx include/node/node.h mavergreen.plist libexec/mavergreen/build-startup-snapshot \
+  share/node/embedding.json; do
   [ -e "$x/root/$T/$f" ] || fail "payload lacks /$T/$f -- not a full Node install inside its mavergreen tree"
 done
+# spec: INGREDIENTS.md "libnode" -- bin/node links the shipped libnode, which share/node/embedding.json names
+set -- "$x/root/$T"/lib/libnode.*.dylib
+[ -f "$1" ] || fail "payload lacks /$T/lib/libnode.*.dylib -- bin/node would not start"
+grep -qF "\"dylib\": \"lib/${1##*/}\"" "$x/root/$T/share/node/embedding.json" \
+  || fail "share/node/embedding.json does not name the shipped lib/${1##*/}"
 for f in "Library/Application Support/Mavergreen/node$L-updater.app/Contents/MacOS/node$L-updater" \
          "Library/LaunchAgents/dev.mavergreen.nodejs.node$L-updatecheck.plist"; do
   [ -f "$x/root/$f" ] || fail "payload lacks /$f -- installs would never update"
