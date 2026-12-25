@@ -1,0 +1,38 @@
+--- a/node.gyp
++++ b/node.gyp
+@@ -664,7 +664,7 @@
+         }],
+         [ 'node_shared=="true"', {
+           'xcode_settings': {
+-            'OTHER_LDFLAGS': [ '-Wl,-rpath,@loader_path', '-Wl,-rpath,@loader_path/../lib'],
++            'OTHER_LDFLAGS': [],
+           },
+           'conditions': [
+             ['OS=="linux" or OS=="openharmony"', {
+@@ -1361,7 +1361,7 @@
+         }],
+         [ 'node_shared=="true"', {
+           'xcode_settings': {
+-            'OTHER_LDFLAGS': [ '-Wl,-rpath,@loader_path', ],
++            'OTHER_LDFLAGS': [],
+           },
+         }],
+         ['OS=="win"', {
+@@ -1424,7 +1424,7 @@
+         }],
+         [ 'node_shared=="true"', {
+           'xcode_settings': {
+-            'OTHER_LDFLAGS': [ '-Wl,-rpath,@loader_path', ],
++            'OTHER_LDFLAGS': [],
+           },
+         }],
+         [ 'node_shared_hdr_histogram=="false"', {
+@@ -1505,7 +1505,7 @@
+         }],
+         ['OS=="mac"', {
+           'xcode_settings': {
+-            'OTHER_LDFLAGS': [ '-Wl,-rpath,@loader_path', ],
++            'OTHER_LDFLAGS': [],
+           }
+         }],
+         ['OS=="linux"', {

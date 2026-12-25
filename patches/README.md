@@ -45,3 +45,7 @@ pthread_override removal) live as a `fixups` step in build/build.sh, not here.
 - 0013-compiled-trust-env-test.patch: skip test-tls-sni-context-crl-only-openssl-ca where ca-certs'
   compiled trust is present, since it trusts a CA through SSL_CERT_DIR, which family products do not
   read (ca-certs CONSUMER.md, "No environment overrides"). Without compiled trust it runs as upstream.
+- 0014-shared-absolute-rpaths.patch: drop upstream's `@loader_path` and `@loader_path/../lib` rpaths
+  from node, cctest, embedtest and shared_embedtest. build/build.sh gives every target executable the
+  absolute rpath of the installed lib instead, so a copy of node (an app bundle, a test's temp dir) loads
+  the installed libnode, and nothing beside a binary can load first.

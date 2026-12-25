@@ -1,12 +1,12 @@
 #!/bin/sh
 # platform: host-agnostic
-# build.sh must assemble the same ./configure invocation the monolith used, with the per-line prefix --
+# build.sh must assemble the ./configure invocation: a --shared build (libnode and a bin/node that links it), with the per-line prefix --
 # plus, in modern MODE, the flags that tell Node it is not building for the host it runs on.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/.." && pwd)"
 L="$(tr -d '[:space:]' < "$root/UPSTREAM_VERSION" | sed 's/\..*//')"
 o=/usr/local/mavergreen/openssl35
-base="--prefix=/usr/local/mavergreen/node$L --with-intl=full-icu --download=all --fully-static --enable-static --without-node-snapshot"
+base="--prefix=/usr/local/mavergreen/node$L --with-intl=full-icu --download=all --shared --without-node-snapshot"
 base="$base --shared-openssl --shared-openssl-includes=$o/include --shared-openssl-libpath=$o/lib --openssl-use-def-ca-store"
 fail=0
 

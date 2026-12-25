@@ -3,6 +3,7 @@
 # build/build.sh <subcommand> -- the Node build, decomposed. This repo ships ONE Node major line,
 # derived from the root UPSTREAM_VERSION (see build/paths.sh). Subcommands:
 #   configure-args   print the ./configure argv for this line (dry; no compiler)
+#   target-gypi POLY M  print what configure adds to common.gypi for the target toolset (dry)
 #   host-env         print the host-toolset environment a cross build gives ./configure and make (dry)
 #   fetch            download + checksum-verify + extract this line's Node source into $NODE_WORK
 #   patch            apply patches/* + deterministic 10.9 fixups to the extracted tree
@@ -21,7 +22,7 @@ MAVERICKS_ROOT="$(cd "$SELF/.." && pwd)"; export MAVERICKS_ROOT
 . "$SELF/paths.sh"
 . "$SELF/python-314-compat.sh"
 . "$SELF/python-315-compat.sh"
-JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 HOST_OS="${NODE_HOST_OS:-$(uname -s)}"
 SHIM="$NODE_WORK/build-tools"
 
@@ -109,7 +110,10 @@ configure_args() {
   # platform: node_mksnapshot runs Node's bootstrap as target-arch code and V8 has no x64 simulator, so
   #           a host of another arch or OS could not run it; Node's configure already drops it when
   #           cross-compiling, so the native build drops it too or the two builds differ.
-  base="--prefix=$PREFIX --with-intl=full-icu --download=all --fully-static --enable-static --without-node-snapshot"
+  # spec: INGREDIENTS.md "libnode" -- one --shared build makes libnode and a node that links it, from the same
+  #       objects and config; --enable-static (libnode.a, made anyway) is refused beside --shared, and
+  #       --fully-static is a no-op on macOS
+  base="--prefix=$PREFIX --with-intl=full-icu --download=all --shared --without-node-snapshot"
   # spec: INGREDIENTS.md "OpenSSL" -- libssl and libcrypto are openssl35's, linked from where its pkg
   #       installs them, and TLS trusts OpenSSL's default store, which openssl35 unions with the keychain
   o=/usr/local/mavergreen/openssl35
@@ -204,6 +208,20 @@ stage_compat() {
 
 _toolchain() { NODE_SRC="$SRC" . "$SELF/toolchain.sh"; }
 
+# The settings configure adds to common.gypi's target_defaults for gyp's TARGET toolset ($1 the compiled
+# polyfills, $2 NODE_MODULE_VERSION). A cross build's host toolset runs on the build machine and gets none.
+# spec: INGREDIENTS.md "OpenSSL", "libcxx22" and "libnode" -- every target image carries absolute rpaths
+#       into the prefixes node, openssl35 and libcxx22 install at, and libnode its Mach-O versions
+target_gypi() {
+  # Written with @ for gyp's single quote: the one line is gyp (Python) syntax inside a shell string.
+  printf '%s\n' "    @target_conditions@: [ [ @_toolset==\"target\"@, {
+      @libraries@: [ @$1@, @-Wl,-rpath,/usr/local/mavergreen/openssl35/lib@, @-Wl,-rpath,/usr/local/mavergreen/libcxx22/lib@ ],
+      @target_conditions@: [
+        [ @_type==\"executable\"@, { @libraries@: [ @-Wl,-rpath,$PREFIX/lib@ ] } ],
+        [ @_type==\"shared_library\"@, { @libraries@: [ @-Wl,-current_version,$NODE_VERSION@, @-Wl,-compatibility_version,$2.0.0@ ] } ] ] } ] ]," \
+    | tr '@' "'"
+}
+
 configure() {
   _toolchain
   _build_tools_shim
@@ -219,10 +237,12 @@ configure() {
   # generators in ways ./configure never records. A cross build's HOST toolset runs on the build machine
   # and needs no polyfill, so the library is scoped with target_conditions to _toolset=="target".
   if ! grep -q 'mavericks-compat/polyfills.o' "$SRC/common.gypi"; then
-    # spec: INGREDIENTS.md "OpenSSL" -- openssl35's dylibs have @rpath IDs, so every target executable
-    #       carries the rpath of the prefix its pkg installs them at
-    awk -v lib="$poly" -v rp="-Wl,-rpath,/usr/local/mavergreen/openssl35/lib" '{print} /default_configuration.*Release/ && !d {printf "    \047target_conditions\047: [ [ \047_toolset==\"target\"\047, { \047libraries\047: [ \047%s\047, \047%s\047 ] } ] ],\n", lib, rp; d=1}' \
+    m="$(sed -n 's/^#define NODE_MODULE_VERSION \([0-9][0-9]*\)$/\1/p' "$SRC/src/node_version.h")"
+    [ -n "$m" ] || { echo "build.sh: no NODE_MODULE_VERSION in $SRC/src/node_version.h" >&2; exit 1; }
+    target_gypi "$poly" "$m" > "$SRC/common.gypi.target"
+    awk -v f="$SRC/common.gypi.target" '{print} /default_configuration.*Release/ && !d {while ((getline l < f) > 0) print l; d=1}' \
       "$SRC/common.gypi" > "$SRC/common.gypi.tmp" && mv "$SRC/common.gypi.tmp" "$SRC/common.gypi"
+    rm -f "$SRC/common.gypi.target"
   fi
   echo "build.sh: MODE=$MODE host=$HOST_OS prefix=$PREFIX"
   ( cd "$SRC" && CC="$CC" CXX="$CXX" CFLAGS="$CFLAGS" CXXFLAGS="$CXXFLAGS" LDFLAGS="$LDFLAGS" \
@@ -271,6 +291,7 @@ guard() {
 
 case "${1:?usage: build.sh <configure-args|host-env|host-compiler|fetch|patch|stage-compat|configure|make|guard|all>}" in
   configure-args) configure_args ;;
+  target-gypi)    target_gypi "${2:?usage: build.sh target-gypi POLYFILLS_O MODULE_VERSION}" "${3:?usage: build.sh target-gypi POLYFILLS_O MODULE_VERSION}" ;;
   host-env)       host_env ;;
   host-compiler)  _write_host_compiler "${2:?usage: build.sh host-compiler OUT REAL [FLAGS [LINK]]}" "${3:?usage: build.sh host-compiler OUT REAL [FLAGS [LINK]]}" "${4:-}" "${5:-}" ;;
   fetch)          fetch ;;

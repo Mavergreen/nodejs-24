@@ -7,6 +7,9 @@ paths="$(sh "$root/build/paths.sh")"
 BIN="$(printf '%s\n' "$paths" | sed -n 's/^SRC=//p')/out/Release/node"
 [ -x "$BIN" ] || { echo "not built ($BIN) -- skipping"; exit 77; }
 x86_64_or_skip
+# spec: INGREDIENTS.md "libnode" -- node finds libnode by its absolute rpath into the installed prefix, so
+#       a build tree's node is pointed at the libnode beside it
+DYLD_LIBRARY_PATH="${BIN%/*}"; export DYLD_LIBRARY_PATH
 fail() { echo "FAIL: $*"; exit 1; }
 
 x="$(mktemp -d "${TMPDIR:-/tmp}/startup-snapshot-test.XXXXXX")"; trap 'rm -rf "$x"' EXIT

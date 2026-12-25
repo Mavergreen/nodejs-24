@@ -129,8 +129,20 @@ carries the rpath `/usr/local/mavergreen/openssl35/lib`. The pkg requires openss
 or later, so a fix to OpenSSL reaches node through an openssl35 update, and ca-certs, whose compiled
 anchors and denials openssl35 reads (shipyard QUEUE 286's trust compiler). `--openssl-use-def-ca-store` makes
 TLS trust OpenSSL's default store, which openssl35's libcrypto unions with the keychain and backs with
-ca-certs' bundle, in place of Node's compiled-in roots. `--fully-static` is a no-op on macOS (Node's
-configure returns before adding `-static`), so dropping static OpenSSL changes no other link.
+ca-certs' bundle, in place of Node's compiled-in roots. The build is `--shared` (see "libnode"), so libssl and
+libcrypto are loaded by `libnode`, which carries the openssl35 rpath too.
+
+## libnode
+
+One `--shared` build makes `lib/libnode.<M>.dylib` (M is `NODE_MODULE_VERSION`, install name
+`@rpath/libnode.<M>.dylib`, upstream's) and a `node` that links it, from the same objects and the same
+`config.gypi`, so a program embedding Node gets the engine, ABI and addon compatibility `node` has.
+`--enable-static` is refused beside `--shared`, and `--fully-static` was always a no-op on macOS. Every
+target executable's rpaths are absolute: `/usr/local/mavergreen/node<line>/lib`, openssl35's and
+libcxx22's `lib`. `patches/0014-shared-absolute-rpaths.patch` drops upstream's `@loader_path` rpaths, so
+a copy of `node` (an app bundle, a test's temp dir) still loads the installed libnode, and no file beside a
+binary loads first. This deviates from the family's `@loader_path` advice for libcxx22 on purpose: the
+prefixes are fixed by the pkgs, and a relative rpath is exactly what breaks a copied binary.
 
 ## libcxx22
 
