@@ -250,7 +250,7 @@ jobs:
           FULL: ${{ needs.version-check.outputs.version }}
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
-          envs: FULL
+          envs: FULL GITHUB_RUN_ID
           debug-on-error: true
           run: sh tests/vm/run.sh
       - uses: actions/upload-artifact@v7

@@ -15,6 +15,7 @@ R="$SRC/out/Release"
 x86_64_or_skip
 set -- "$PREFIX"/lib/libnode.*.dylib
 [ -f "$1" ] || { echo "FAIL: no installed libnode in $PREFIX/lib"; exit 1; }
+libnode="$1"
 fail() { echo "FAIL: $*"; exit 1; }
 x="$(mktemp -d "${TMPDIR:-/tmp}/embed-host-loop-test.XXXXXX")"; trap 'rm -rf "$x"' EXIT
 app="$x/Host App.app/Contents/MacOS"
@@ -70,7 +71,83 @@ has snapshot-garbage snapshot-fallback
 # Review focus 4: dlopen of the absolute libnode path, RTLD_NOW|RTLD_LOCAL, from a host with no rpath.
 run dlopen --dlopen "$cases/timers.js"; timers dlopen; has dlopen dlopen-libnode
 
-for n in snapshot-yes snapshot-no; do
-  echo "$n: $(grep -E '^EVENT snapshot-' "$x/$n.out" || echo 'EVENT (none)') $(tail -1 "$x/$n.err")"
+# Host integration: the host enters JS from its own run loop, in a private nested mode, and under AppKit.
+seq() { grep -E "^EVENT ($2)" "$x/$1.out"; }
+run host-entry --host-timer "$cases/host-entry.js"; ok host-entry
+[ "$(seq host-entry 'from-host')" = "$(printf 'EVENT from-host\nEVENT from-host-tick\nEVENT from-host-microtask')" ] \
+  || fail "host-entry: want from-host, from-host-tick, from-host-microtask: $(tr '\n' '|' < "$x/host-entry.out")"
+run lazy-watcher --host-timer "$cases/lazy-watcher.js"; ok lazy-watcher; has lazy-watcher connected
+run nested --nested "$cases/nested.js"; ok nested; has nested timer-in-nested; has nested no-reentry
+grep -qx 'EVENT nested-pumps [1-9][0-9]*' "$x/nested.out" || fail "nested: libuv was never pumped inside the private mode"
+run elu "$cases/elu.js"; ok elu
+run title --title "$cases/title.js"; ok title
+
+# The initialization flags an app host would pass: each alone, then all together.
+all=kNoStdioInitialization,kNoDefaultSignalHandling,kNoAdjustResourceLimits,kNoUseLargePages,kNoParseGlobalDebugVariables
+for f in $(echo "$all" | tr , ' ') "$all"; do
+  n="flags-$(echo "$f" | tr , +)"
+  run "$n" --flags="$f" "$cases/timers.js"; timers "$n"
 done
+# What kNoAdjustResourceLimits changes, from a deliberately low soft limit.
+( ulimit -S -n 256 && run nofile-default "$cases/timers.js" && run nofile-flag --flags=kNoAdjustResourceLimits "$cases/timers.js" ) \
+  || fail "the open-files runs failed"
+
+# NSApplication owns the main thread, when this session can reach a WindowServer.
+nsapp=""
+for c in timers host-entry nested; do
+  case "$c" in host-entry) m=--host-timer ;; nested) m=--nested ;; *) m="" ;; esac
+  st=0
+  "$app/host-loop" --nsapp $m "$cases/$c.js" < /dev/null > "$x/nsapp-$c.out" 2> "$x/nsapp-$c.err" || st=$?
+  if [ "$st" -eq 77 ]; then nsapp="$(sed -n 's/^SKIP nsapp: //p' "$x/nsapp-$c.err" | sed 1q)"; echo "SKIP nsapp: $nsapp"; break; fi
+  [ "$st" -eq 0 ] || fail "nsapp-$c: exit status $st: $(tail -5 "$x/nsapp-$c.err")"
+done
+if [ -z "$nsapp" ]; then
+  status=0; timers nsapp-timers
+  [ "$(seq nsapp-host-entry 'from-host')" = "$(printf 'EVENT from-host\nEVENT from-host-tick\nEVENT from-host-microtask')" ] \
+    || fail "nsapp-host-entry: $(tr '\n' '|' < "$x/nsapp-host-entry.out")"
+  has nsapp-nested timer-in-nested; has nsapp-nested no-reentry
+fi
+
+# spec: the findings report Recaulk asked for, every line measured in this run or marked UNVERIFIED.
+m="measured (run ${GITHUB_RUN_ID:-local, $(uname -n) $(sw_vers -productVersion)})"
+ev() { sed -n "s/^EVENT $2 //p" "$x/$1.out" | sed 1q; }
+tm() { tail -1 "$x/$1.err" | sed 's/^TIMING //'; }
+mkdir -p "$root/vm-results"
+{
+  echo "# Embedding libnode in a host-driven event loop: findings"
+  echo
+  echo "node $(printf '%s\n' "$paths" | sed -n 's/^NODE_VERSION=//p'), $(basename "$libnode"), on $(sw_vers -productVersion) $(uname -m). Host: tests/embed/host-loop.cc."
+  echo
+  echo "## The loop"
+  echo "- The host wakes on uv_backend_fd (CFFileDescriptor) and a CFRunLoopTimer set to uv_backend_timeout, and runs uv_run(UV_RUN_NOWAIT) on each wake; timers, fs, a worker, a child beside the host's own child, all pass. $m"
+  echo "- DrainTasks is called only when uv_loop_alive is false, between uv_run turns, never from inside one; then EmitProcessBeforeExit, a re-check, and EmitProcessExit once. beforeexit.js gives: $(seq beforeexit 'beforeExit|late-timer|exit' | sed 's/^EVENT //' | paste -sd, -). $m"
+  echo "- Exit: SetProcessExitHandler records the code and calls node::Stop(env); the host then stops its run loop. process.exit(7) gives status 7, and the host runs after Node stopped (host-after-exit), with no later timer. An uncaught error exits 1 with its stack on stderr. $m"
+  echo "- After every host entry into JS (CallbackScope, whose close runs nextTick then microtasks: $(seq host-entry 'from-host' | sed 's/^EVENT //' | paste -sd, -)), the host must pump and re-arm its wakeups before anything else runs the run loop: a nested private-mode run otherwise sleeps past a timer the entry scheduled. With the re-arm, a timer due during CFRunLoopRunInMode fires inside it (nested-pumps $(ev nested nested-pumps)), and uv_run is never re-entered. $m"
+  echo "- A server and client created from a host entry connect (lazy-watcher). $m"
+  echo
+  echo "## Snapshot"
+  echo "- --snapshot=no: $(tm snapshot-no). --snapshot=yes (the installed lib/node/startup.blob): $(grep -o 'snapshot-[a-z]*' "$x/snapshot-yes.out" | sed 1q), $(tm snapshot-yes). $m"
+  echo "- EmbedderSnapshotData::FromFile/FromBlob CHECK-abort on a file without the snapshot magic; check the 4-byte magic 0x143da19 (src/env.h SnapshotData::kMagic) first. With that check, a missing and a garbage blob both fall back. $m"
+  echo
+  echo "## Process-wide effects of InitializeOncePerProcess"
+  echo "- Open-files soft limit from 256: default flags $(ev nofile-default nofile), kNoAdjustResourceLimits $(ev nofile-flag nofile) (before after). $m"
+  echo "- Each of $(echo "$all" | tr , ' ') alone, and all together, runs the timers case correctly. An app host should pass all five: it owns stdio, signals, resource limits and its own debug settings. $m"
+  echo "- process.title: JS reads '$(ev title js-title)' after setting 'renamed'; the host's getprogname() is '$(ev title host-name)', ps shows '$(ev title ps)'. $m"
+  echo "- perf_hooks: eventLoopUtilization idle/active $(ev elu elu), nodeTiming.loopStart $(ev elu loopStart): loop metrics start only in SpinEventLoop, so a host-driven loop reports none. $m"
+  echo
+  echo "## AppKit"
+  if [ -z "$nsapp" ]; then
+    echo "- NSApplication -run owns the main thread: timers, a host entry and a nested private mode all pass; [NSApp stop:] plus a posted event ends -run. $m"
+  else
+    echo "- NSApplication: not run here ($nsapp). UNVERIFIED in this run."
+  fi
+  echo
+  echo "## dlopen"
+  echo "- dlopen of the absolute libnode path, RTLD_NOW|RTLD_LOCAL, from an executable with no rpath: libnode's own rpaths resolve openssl35 and libcxx22, and the loop runs. $m"
+  echo
+  echo "## Lifecycle"
+  echo "- InitializeOncePerProcess once per process, TearDownOncePerProcess once at the end: this host does exactly that. Whether a second Initialize after TearDown works: UNVERIFIED."
+  echo "- libnode is never dlclosed by this host; whether dlclose is safe: UNVERIFIED."
+} > "$root/vm-results/embedding-findings.md"
+echo "findings: $root/vm-results/embedding-findings.md"
 echo "PASS: embed-host-loop"

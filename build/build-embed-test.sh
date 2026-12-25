@@ -29,13 +29,13 @@ mkdir -p "$out"
 link="--ld-path=$TCP/bin/ld64.lld"
 defs="-DHOST_LOOP_PREFIX=\"$PREFIX\" -DHOST_LOOP_LIBNODE=\"$libnode\""
 # shellcheck disable=SC2086 # $flags and $defs are one argument per word by construction
-"$TCP/bin/clang++" $flags $defs -I"$t/include/node" "$src/host-loop.cc" -o "$out/host-loop" \
-  $link "$lx/libc++.1.dylib" "$t/lib/$libnode" -framework CoreFoundation \
+"$TCP/bin/clang++" $flags $defs -I"$t/include/node" "$src/host-loop.cc" "$src/host-loop-nsapp.mm" -o "$out/host-loop" \
+  $link "$lx/libc++.1.dylib" "$t/lib/$libnode" -framework CoreFoundation -framework AppKit -framework ApplicationServices \
   -Wl,-rpath,"$PREFIX/lib" -Wl,-rpath,"$lx"
 # shellcheck disable=SC2086
-"$TCP/bin/clang++" $flags $defs -DHOST_LOOP_CORE -dynamiclib -I"$t/include/node" "$src/host-loop.cc" \
+"$TCP/bin/clang++" $flags $defs -DHOST_LOOP_CORE -dynamiclib -I"$t/include/node" "$src/host-loop.cc" "$src/host-loop-nsapp.mm" \
   -o "$out/libhost-loop-core.dylib" -install_name @loader_path/libhost-loop-core.dylib \
-  $link "$lx/libc++.1.dylib" "$t/lib/$libnode" -framework CoreFoundation
+  $link "$lx/libc++.1.dylib" "$t/lib/$libnode" -framework CoreFoundation -framework AppKit -framework ApplicationServices
 "$TCP/bin/llvm-install-name-tool" -change "@rpath/$libnode" "$PREFIX/lib/$libnode" \
   -change @rpath/libc++.1.dylib "$lx/libc++.1.dylib" "$out/libhost-loop-core.dylib"
 # shellcheck disable=SC2086
