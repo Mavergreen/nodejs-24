@@ -41,10 +41,14 @@ tag="$(gh release list -R Mavergreen/nodejs-24 --exclude-drafts --exclude-pre-re
 sh "$SHIPYARD/fetch_product_pkg.sh" --asset "nodejs-$tag.pkg" node24 "$tag" "$x/base" > /dev/null \
   || fail "cannot verify against the last release: fetching node24 $tag failed"
 [ -f "$x/base/bin/node" ] || fail "node24 $tag has no bin/node"
-exports "$x/base/bin/node" > "$x/B"
+# platform: a release that ships libnode exports Node's surface from it, and its bin/node is thin; one from
+#           before libnode exports it all from bin/node. The baseline is what the release exported from both.
+set -- "$x/base/bin/node" "$x/base"/lib/libnode.*.dylib
+[ -f "$2" ] || set -- "$1"
+for b in "$@"; do exports "$b"; done | LC_ALL=C sort -u > "$x/B"
 LC_ALL=C sort -u "$x/lib" "$x/node" > "$x/now"
 missing="$(LC_ALL=C comm -23 "$x/B" "$x/hidden" | LC_ALL=C comm -23 - "$x/now")"
-[ -z "$missing" ] || fail "$(printf '%s\n' "$missing" | wc -l | tr -d ' ') exports of node24 $tag's bin/node are gone: $(printf '%s\n' "$missing" | sed -n 1,10p | xargs)"
+[ -z "$missing" ] || fail "$(printf '%s\n' "$missing" | wc -l | tr -d ' ') exports of node24 $tag's bin/node and libnode are gone: $(printf '%s\n' "$missing" | sed -n 1,10p | xargs)"
 
 # (c)
 LC_ALL=C comm -23 "$x/now" "$x/B" > "$x/new"
