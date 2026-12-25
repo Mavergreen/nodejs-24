@@ -61,6 +61,9 @@ for a do
   if [ -n "$skip" ]; then skip=; continue; fi
   case "$a" in
     -mmacosx-version-min=*|-stdlib=*|-Wl,-search_paths_first|-Wno-nullability-completeness|-Werror=undefined-inline) continue ;;
+    # spec: INGREDIENTS.md "OpenSSL" -- configure gives every toolset openssl35's -L and -l, but its
+    #       libraries are Mach-O and no host tool calls OpenSSL
+    -L/usr/local/mavergreen/openssl35/lib|-lcrypto|-lssl) continue ;;
     -arch|-isysroot|-framework) skip=1; continue ;;
     -c|-E|-S) link=no ;;
   esac
