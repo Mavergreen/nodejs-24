@@ -49,3 +49,6 @@ pthread_override removal) live as a `fixups` step in build/build.sh, not here.
   from node, cctest, embedtest and shared_embedtest. build/build.sh gives every target executable the
   absolute rpath of the installed lib instead, so a copy of node (an app bundle, a test's temp dir) loads
   the installed libnode, and nothing beside a binary can load first.
+- 0015-shared-lib-util-installed-libnode.patch: on macOS, tests' `getSharedLibPath()` names the installed
+  `<prefix>/lib/libnode.<M>.dylib`, the one node loads through its absolute rpath (0014), not upstream's
+  libnode beside the executable. test-abort-backtrace still requires a native frame from that libnode.

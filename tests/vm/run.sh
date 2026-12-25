@@ -10,12 +10,10 @@ line="${upstream%%.*}"
 prefix="/usr/local/mavergreen/node$line"
 pkg="$root/dist/nodejs-$FULL.pkg"
 [ -f "$pkg" ]
-# spec: tests/vm/fetch-test-python.sh -- install-order lists node's openssl35 and the test Python, each
-#       after its requires; node's preinstall refuses without openssl35
-while read -r p; do
-  sudo installer -pkg "$root/test-tools/$p" -target /
-done < "$root/test-tools/install-order"
-sudo installer -pkg "$pkg" -target /
+# spec: tests/vm/fetch-test-python.sh -- install-order lists node's requires and the test Python, each
+#       after its own; tests/vm/update-path.sh installs them all, updating from the last release to this pkg
+mkdir -p "$root/vm-results"
+sh tests/vm/update-path.sh "$pkg" "$root/test-tools" "$root/vm-results/update-path.md"
 manifest="$prefix/mavergreen.plist"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :version' "$manifest")" = "$FULL" ]
 [ "$("$prefix/bin/node" --version)" = "v$upstream" ]
@@ -62,10 +60,21 @@ NODE_WORK="$work"; export NODE_WORK
 sh tests/smoke-test.sh
 sh tests/startup-snapshot-test.sh
 sh tests/embed-host-loop-test.sh
+{ echo; cat "$root/vm-results/update-path.md"; } >> "$root/vm-results/embedding-findings.md"
 # spec: INGREDIENTS.md "Trust" -- node gives every row of ca-certs' consumer table its verdict.
 sh tests/vm/trust-table.sh "$prefix/bin/node"
+# spec: Task 10 -- the upstream suites prove the installed libnode: no libnode rides in the test bundle, and
+#       the test binaries bind the installed one, through their absolute rpath, and no other.
+found="$(find "$work" -name 'libnode*')"
+[ -z "$found" ] || { echo "FAIL: the test bundle carries a libnode: $found"; exit 1; }
+want="$(cd "$prefix/lib" && echo "$prefix/lib/"libnode.*.dylib)"
+[ -f "$want" ] || { echo "FAIL: $prefix/lib has no single libnode.<M>.dylib"; exit 1; }
+for t in "$work/node-v$upstream/out/Release/cctest" "$prefix/bin/embedtest"; do
+  bound="$(DYLD_PRINT_LIBRARIES=1 "$t" --gtest_list_tests </dev/null 2>&1 >/dev/null | sed -n 's/^dyld: loaded: //p' | grep libnode || true)"
+  [ "$bound" = "$want" ] || { echo "FAIL: $t loads libnode from '${bound:-nowhere}', want $want"; exit 1; }
+done
+echo "test binaries bind $want"
 cd "$work/node-v$upstream"
-mkdir -p "$root/vm-results"
 out/Release/cctest --gtest_output="xml:$root/vm-results/cctest.xml"
 "$PYTHON" tools/test.py --mode=release --shell="$prefix/bin/node" \
   -j 2 -p tap --logfile "$root/vm-results/upstream.tap" \

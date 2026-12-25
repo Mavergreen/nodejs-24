@@ -31,7 +31,10 @@ done
   && printf '%s\n' "$om" | grep -qxF "    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository" \
   || fail "on-mavericks may be skipped only for a fork's pull request"
 ! printf '%s\n' "$om" | grep -q 'continue-on-error' || fail "on-mavericks must not continue on error: publish needs it to pass"
-for want in 'sudo installer -pkg "\$pkg" -target /' \
+# spec: tests/vm/update-path.sh -- run.sh installs this run's pkg by updating to it from the last release
+grep -Eq '^ *sh tests/vm/update-path.sh "\$pkg" ' "$vm" || fail "$vm does not update to this run's pkg through tests/vm/update-path.sh"
+grep -Eq '^inst "\$pkg" "\$log/update" \|\|' tests/vm/update-path.sh || fail "tests/vm/update-path.sh does not install the run's pkg"
+for want in \
     '\[ "\$\(/usr/libexec/PlistBuddy -c .Print :version. "\$manifest"\)" = "\$FULL" \]' \
     'sh tests/smoke-test.sh' 'sh tests/startup-snapshot-test.sh' \
     'ln -s "\$PREFIX/bin/node" "\$bundle/out/Release/node"'; do

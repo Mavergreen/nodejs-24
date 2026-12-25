@@ -1,0 +1,13 @@
+--- a/test/common/shared-lib-util.js
++++ b/test/common/shared-lib-util.js
+@@ -35,6 +35,10 @@
+   if (common.isWindows) {
+     return path.join(kExecPath, 'node.dll');
+   }
++  // Mavergreen: libnode is installed in <prefix>/lib, beside the <prefix>/bin that holds node.
++  if (common.isMacOS) {
++    return path.join(kExecPath, '..', 'lib', `libnode.${kShlibSuffix}`);
++  }
+   return path.join(kExecPath, `libnode.${kShlibSuffix}`);
+ }
+ 
