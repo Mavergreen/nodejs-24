@@ -16,6 +16,16 @@ set -- "$tools"/previous/nodejs-*.pkg
 previous="$1"
 lib="$(grep '^libcxx22-' "$tools/install-order")" || fail "install-order names no libcxx22 pkg"
 inst() { sudo installer -pkg "$1" -target / > "$2" 2>&1; }
+# logged FROM LOG: does install.log name libcxx22 after byte FROM? A preinstall's refusal reaches only
+# install.log, which syslogd writes after installer exits, so wait up to 10 s for it; the text goes to LOG.
+logged() {
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    tail -c +"$(($1 + 1))" /var/log/install.log > "$2.log"
+    grep -q libcxx22 "$2.log" && { cat "$2.log" >> "$2"; return 0; }
+    sleep 1
+  done
+  cat "$2.log" >> "$2"; return 1
+}
 median() {  # $1 = node; prints the median wall-clock milliseconds of 20 runs of node -e 0
   "$1" -e '
     const { execFileSync } = require("child_process"), t = [];
@@ -31,8 +41,9 @@ done < "$tools/install-order"
 # platform: once a release requiring libcxx22 is published, the previous release refuses alone too; then the
 #           refusal is not this update's to prove, and the report says so.
 refusal=yes
+mark="$(wc -c < /var/log/install.log)"
 if ! inst "$previous" "$log/prev"; then
-  grep -q libcxx22 "$log/prev" || sudo tail -n 50 /var/log/install.log | grep -q libcxx22 \
+  logged "$mark" "$log/prev" \
     || { cat "$log/prev"; fail "installing the previous release $(basename "$previous")"; }
   refusal=no
   inst "$tools/$lib" "$log/lib" || { cat "$log/lib"; fail "installing $lib"; }
@@ -43,10 +54,9 @@ before_ms="$(median "$node")"
 
 # spec: Review focus 5 -- the update refuses, naming libcxx22, and leaves the previous node working.
 if [ "$refusal" = yes ]; then
-  mark="$(sudo wc -c < /var/log/install.log)"
+  mark="$(wc -c < /var/log/install.log)"
   if inst "$pkg" "$log/refused"; then cat "$log/refused"; fail "$(basename "$pkg") installed without libcxx22"; fi
-  sudo tail -c +"$((mark + 1))" /var/log/install.log >> "$log/refused"
-  grep -q libcxx22 "$log/refused" || { cat "$log/refused"; fail "the refusal does not name libcxx22"; }
+  logged "$mark" "$log/refused" || { cat "$log/refused"; fail "the refusal does not name libcxx22"; }
   [ "$("$node" --version)" = "$was" ] || fail "the refused update changed node from $was"
   "$node" -e 0 || fail "the refused update left node unable to run"
   inst "$tools/$lib" "$log/lib" || { cat "$log/lib"; fail "installing $lib"; }

@@ -17,7 +17,8 @@ fail() { echo "FAIL: $*"; exit 1; }
 blob="$PREFIX/lib/node/startup.blob"
 [ -s "$blob" ] || fail "no installed $blob"
 
-x="$(mktemp -d "${TMPDIR:-/tmp}/startup-snapshot-test.XXXXXX")"; trap 'rm -rf "$x"' EXIT
+# platform: /tmp and /var are symlinks into /private on macOS; libnode logs realpath()s, so x is canonical.
+x="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/startup-snapshot-test.XXXXXX")" && pwd -P)"; trap 'rm -rf "$x"' EXIT
 # run LABEL ARGS...: runs ARGS -e 'console.log("ran")' with the snapshot log on; fails unless it ran.
 run() {
   _label="$1"; shift

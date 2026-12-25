@@ -18,17 +18,7 @@ manifest="$prefix/mavergreen.plist"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :version' "$manifest")" = "$FULL" ]
 [ "$("$prefix/bin/node" --version)" = "v$upstream" ]
 # spec: INGREDIENTS.md "libnode" -- the installed share/node/embedding.json agrees with the node it describes
-"$prefix/bin/node" -e '
-  const fs = require("fs"), path = require("path"), prefix = process.argv[1];
-  const j = JSON.parse(fs.readFileSync(path.join(prefix, "share/node/embedding.json"), "utf8"));
-  const want = { schema: 1, node_version: process.versions.node,
-    module_version: Number(process.versions.modules), napi_version: Number(process.versions.napi) };
-  for (const k in want) if (j[k] !== want[k]) throw new Error(`embedding.json ${k} is ${j[k]}, want ${want[k]}`);
-  if (j.release !== process.env.FULL) throw new Error(`embedding.json release is ${j.release}, want ${process.env.FULL}`);
-  for (const k of ["dylib", "headers", "startup_snapshot"])
-    if (!fs.existsSync(path.join(prefix, j[k]))) throw new Error(`embedding.json ${k} names ${j[k]}, absent in ${prefix}`);
-  console.log("embedding.json agrees with the installed node");
-' "$prefix"
+"$prefix/bin/node" tests/vm/check-embedding-json.js "$prefix" "$FULL"
 PATH="$prefix/bin:/usr/local/mavergreen/bin:$PATH"; export PATH
 for command in npm npx corepack; do "$prefix/bin/$command" --version; done
 # spec: build/hooks.sh -- postinstall generates the startup snapshot on the actual target.

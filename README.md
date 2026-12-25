@@ -30,7 +30,9 @@ addon compatibility as `node`.
   `/usr/local/mavergreen/libcxx22/lib`.
 - **Read `share/node/embedding.json`** for everything else: `node_version`, `module_version`, `napi_version`,
   `dylib`, `install_name`, `headers`, `startup_snapshot`, the `cxx_runtime` (libcxx22 and its minimum
-  version), and the `defines` and `cxxflags` to compile with. Paths are relative to the prefix.
+  version), and the `defines` and `cxxflags` to compile with. Paths are relative to the prefix. The
+  `startup_snapshot` file can be missing (an install on another volume): then start without a snapshot,
+  as `node` does; the document is still valid.
   - Fail closed: refuse a document whose `schema` you don't know, or with a field missing or unknown.
   - A new schema ships as an extra file, `embedding.v<N>.json`, beside every older one still written, so an
     update never strands a deployed reader.

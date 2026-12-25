@@ -17,7 +17,8 @@ set -- "$PREFIX"/lib/libnode.*.dylib
 [ -f "$1" ] || { echo "FAIL: no installed libnode in $PREFIX/lib"; exit 1; }
 libnode="$1"
 fail() { echo "FAIL: $*"; exit 1; }
-x="$(mktemp -d "${TMPDIR:-/tmp}/embed-host-loop-test.XXXXXX")"; trap 'rm -rf "$x"' EXIT
+# platform: /tmp and /var are symlinks into /private on macOS; libnode logs realpath()s, so x is canonical.
+x="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/embed-host-loop-test.XXXXXX")" && pwd -P)"; trap 'rm -rf "$x"' EXIT
 app="$x/Host App.app/Contents/MacOS"
 mkdir -p "$app"
 cp "$R/host-loop" "$R/host-loop-dlopen" "$R/libhost-loop-core.dylib" "$app/"
