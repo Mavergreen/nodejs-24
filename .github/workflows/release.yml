@@ -248,6 +248,7 @@ jobs:
           cp -R "$SHIPYARD_SCRIPTS" .shipyard-scripts
           sh tests/vm/fetch-test-python.sh "$PWD/test-tools"
           sh tests/vm/fetch-previous.sh "$PWD/test-tools"
+          sh tests/vm/fetch-floor.sh "$PWD/test-tools/floor"
       - uses: Mavergreen/mavericks-vm@v1
         env:
           FULL: ${{ needs.version-check.outputs.version }}

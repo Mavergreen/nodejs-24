@@ -50,6 +50,10 @@ NODE_WORK="$work"; export NODE_WORK
 sh tests/smoke-test.sh
 sh tests/startup-snapshot-test.sh
 sh tests/embed-host-loop-test.sh
+# spec: tests/vm/embed-floor.sh -- an embedder built against the floor release still works; a break holds publish,
+#       but the rest of the acceptance still runs and reports.
+floor_ok=yes
+sh tests/vm/embed-floor.sh "$root/test-tools/floor" "$work/node-v$upstream/out/Release/floor" "$root/vm-results/embed-floor.md" || floor_ok=no
 # spec: INGREDIENTS.md "Trust" -- node gives every row of ca-certs' consumer table its verdict.
 sh tests/vm/trust-table.sh "$prefix/bin/node"
 # spec: Task 10 -- the upstream suites prove the installed libnode: no libnode rides in the test bundle, and
@@ -71,3 +75,4 @@ out/Release/cctest --gtest_output="xml:$root/vm-results/cctest.xml"
 cd "$root"
 MAVERICKS_TAGS="" MAVERICKS_TEST_JOBS=1 SHIPYARD_SCRIPTS="$root/.shipyard-scripts" \
   sh .shipyard-scripts/run-repo-tests.sh
+[ "$floor_ok" = yes ] || { echo "FAIL: the embedder floor check failed; see vm-results/embed-floor.md"; exit 1; }

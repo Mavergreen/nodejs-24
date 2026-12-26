@@ -10,7 +10,10 @@ here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/.." && pwd)"
 paths="$(sh "$root/build/paths.sh")"
 SRC="$(printf '%s\n' "$paths" | sed -n 's/^SRC=//p')"
 PREFIX="$(printf '%s\n' "$paths" | sed -n 's/^PREFIX=//p')"
-R="$SRC/out/Release"
+# HOST_LOOP_DIR: the built host-loop to run (tests/vm/embed-floor.sh passes one built against an older release's
+# headers); HOST_LOOP_FINDINGS: where the findings report goes, "" for none.
+R="${HOST_LOOP_DIR:-$SRC/out/Release}"
+findings="${HOST_LOOP_FINDINGS-$root/vm-results/embedding-findings.md}"
 [ -x "$R/host-loop" ] || { echo "no host-loop in $R -- skipping"; exit 77; }
 x86_64_or_skip
 set -- "$PREFIX"/lib/libnode.*.dylib
@@ -113,7 +116,8 @@ fi
 m="measured (on $(uname -n), Mac OS X $(sw_vers -productVersion))"
 ev() { sed -n "s/^EVENT $2 //p" "$x/$1.out" | sed 1q; }
 tm() { tail -1 "$x/$1.err" | sed 's/^TIMING //'; }
-mkdir -p "$root/vm-results"
+[ -n "$findings" ] || { echo "PASS: embed-host-loop ($R)"; exit 0; }
+mkdir -p "$(dirname "$findings")"
 {
   echo "# Embedding libnode in a host-driven event loop: findings"
   echo
@@ -152,6 +156,6 @@ mkdir -p "$root/vm-results"
   # spec: tests/vm/update-path.sh -- the guest's update-path report belongs to the findings; folded in here,
   #       so a later run of this test cannot drop it
   if [ -f "$root/vm-results/update-path.md" ]; then echo; cat "$root/vm-results/update-path.md"; fi
-} > "$root/vm-results/embedding-findings.md"
-echo "findings: $root/vm-results/embedding-findings.md"
+} > "$findings"
+echo "findings: $findings"
 echo "PASS: embed-host-loop"

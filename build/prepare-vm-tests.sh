@@ -61,6 +61,10 @@ rm -rf "$estage"; mkdir -p "$estage/lib"
 cp -R "$headers/include" "$estage/include"
 cp out/Release/libnode.*.dylib "$estage/lib/"
 TCP="$TCP" sh "$SELF/build-embed-test.sh" "$estage" "$bundle/out/Release" > /dev/null
+# spec: tests/vm/embed-floor.sh -- the same embedder built against the floor release's headers and libnode, as an
+#       installed Recaulk was; at run time it loads the installed libnode. The floor tree stays outside the bundle.
+floor="$(sh "$MAVERICKS_ROOT/tests/vm/fetch-floor.sh" "$NODE_WORK/embed-floor")"
+TCP="$TCP" sh "$SELF/build-embed-test.sh" "$floor" "$bundle/out/Release/floor" > /dev/null
 sh "$SELF/prepare-sandbox-fixture.sh" "$SRC/out/Release/node" \
   "$SRC/test/fixtures/macos-app-sandbox" "$bundle/out/Release/macos-sandbox"
 # platform: tests use both process.execPath and out/Release/node; both must resolve the installed pkg.

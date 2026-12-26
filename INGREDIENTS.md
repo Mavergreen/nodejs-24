@@ -17,6 +17,7 @@ A Node *major* is a product; this repo ships exactly ONE major, derived from the
 | shipyard | `.github/workflows/*.yml` `uses: …@v1` | ✅ built-in github-actions manager | pulls new shared scripts/gate; does not change the node binary |
 | GitHub Actions | `.github/workflows/*.yml` `uses:` | ✅ built-in github-actions manager | CI-only; does not change the node binary |
 | Sparkle framework (updater) | shipyard's `MavericksSparkle` (fetched at configure time) | ✅ moves when shipyard's `v1` moves (CI installs `@v1`; a local build uses the installed shipyard pkg) | picked up by the next `build/updater.sh`; does not change the node binary |
+| Embedder floor (the oldest node24 release Recaulk builds against) | `tests/embed/floor-release` | ❌ **untrackable** by a bot on purpose: it is the oldest nodejs-24 release whose headers Recaulk's converted apps may carry, and only a change on Recaulk's side raises it | CI only: `tests/vm/fetch-floor.sh` fetches that release through shipyard's `fetch_product_pkg.sh`, verified against its `SHA256SUMS`, and the guest runs `tests/vm/embed-floor.sh` against it (see "libnode"). A change publishes nothing. If that release is ever deleted, the fetch fails, every release run fails and nothing publishes until the floor names a release that exists. Agree it with Recaulk first |
 | Updater signing key | `updater/ed25519_key.pub` (the family's single org key) | ❌ **untrackable**: a trust anchor, deliberately not auto-updated; changing it needs a bridge release | — |
 
 Node's bundled dependencies (V8, libuv, ICU, npm, nghttp2, …) ride inside the Node tarball and are
@@ -143,6 +144,15 @@ libcxx22's `lib`. `patches/0014-shared-absolute-rpaths.patch` drops upstream's `
 a copy of `node` (an app bundle, a test's temp dir) still loads the installed libnode, and no file beside a
 binary loads first. This deviates from the family's `@loader_path` advice for libcxx22 on purpose: the
 prefixes are fixed by the pkgs, and a relative rpath is exactly what breaks a copied binary.
+
+Recaulk's runtime embeds libnode through its C++ API (node:: and V8), and an installed Recaulk meets node24
+releases newer than the one it was built against. So the 10.9 guest also runs the host-loop embedder built
+against the headers and libnode of `tests/embed/floor-release`, the oldest release Recaulk's converted apps
+accept, on the new libnode. It also checks that every node:: and v8:: name the floor's libnode exports is still
+exported (`tests/vm/embed-floor.sh`). A failure doesn't make the release wrong, but it holds the release: the
+guest job fails, so nothing publishes. Tell Recaulk, then either raise the floor once Recaulk ships, or add the
+release's version to `tests/embed/floor-break-accepted` to publish it anyway. Only Recaulk moves the floor.
+Renovate never does.
 
 ## libcxx22
 
