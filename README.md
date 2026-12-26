@@ -33,11 +33,18 @@ addon compatibility as `node`.
   version), and the `defines` and `cxxflags` to compile with. Paths are relative to the prefix. The
   `startup_snapshot` file can be missing (an install on another volume): then start without a snapshot,
   as `node` does; the document is still valid.
-  - Fail closed: refuse a document whose `schema` you don't know, or with a field missing or unknown.
-  - A new schema ships as an extra file, `embedding.v<N>.json`, beside every older one still written, so an
-    update never strands a deployed reader.
+  - **Our promise:** for as long as node24 is released, `share/node/embedding.json` stays at schema 1. Every
+    key that 24.24.0-mavericks.15 has stays, with the same type and meaning. A new fact is a new key, which
+    never changes or narrows what the other keys say. A reader ignores a key it doesn't know, and refuses a
+    document whose `schema` isn't 1 or that lacks one of those keys. This way an app reading the file
+    through an older library keeps starting after node24 updates.
   - Module versions don't mix: a host compiled against module-137 headers may load only a libnode whose
     `module_version` is 137.
+  - Across later node24 releases with the same `module_version`, Node-API and native addons keep working,
+    as upstream guarantees. The C++ embedding API (`node::` and V8 classes) is not promised to stay
+    compatible across upstream minor releases without a rebuild. Each release's CI proves only the
+    embedder it builds against that release's headers. A later release may also need a newer libcxx22
+    (`cxx_runtime.min_version`), and its pkg requires that version.
 - **Driving the event loop from a host's run loop** (CFRunLoop, NSApplication) works on 10.9. The
   findings, including `beforeExit`/`exit`, platform tasks and the startup snapshot, are measured on 10.9
   by every release build: `vm-results/embedding-findings.md` in its `mavericks-test-results` artifact.
