@@ -174,6 +174,9 @@ DANE-EE and pinned keys, which the consumer table's README asks a consumer to te
 
 ## Conformance deviations
 
+- self-upstream-exclude:build/prepare-vm-tests.sh: it builds only the guest's test bundle; nothing it makes is in the pkg (release.yml runs it after the Package step).
+- self-upstream-exclude:build/build-embed-test.sh: it builds only the host-loop embedder for the guest's test bundle, called only by build/prepare-vm-tests.sh; nothing it makes is in the pkg.
+- self-upstream-exclude:build/prepare-sandbox-fixture.sh: it signs only the guest's sandbox test fixture, called only by build/prepare-vm-tests.sh; nothing it makes is in the pkg.
 - unlinked:components/libcxx22/floor: the floor fetches nothing, so no release describes its change. It names the oldest libcxx22 release whose `libc++.1.dylib` exports what node binds (see "libcxx22"). libcxx22 ships in clang-22's releases, whose notes the clang22 pin links.
 - pin:components/clang22/linux-sha256: verified Linux archive checksum metadata for the clang22 ingredient, written by pins-bot alongside components/clang22/version; the version pin remains the repackage trigger.
 - apple-clang:build/build.sh: a cross build on an Apple Silicon Mac compiles gyp's host toolset (torque, mksnapshot and the other build-time generators, never anything that ships) with Apple's clang and the Mac's own SDK, found through xcrun. clang22 cannot yet: it ships a C++ runtime for x86_64 10.9 only, and V8's host tools need a C++20 runtime for arm64. The release build runs on Linux and uses no Apple tool. Exit: clang22 (or the family's own distribution) shipping an arm64 host C++ runtime.
